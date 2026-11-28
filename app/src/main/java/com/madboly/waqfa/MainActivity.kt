@@ -553,7 +553,7 @@ class MainActivity : Activity() {
             if (Settings.canDrawOverlays(this)) okRow("الظهور فوق التطبيقات: مسموح") else permRow("السماح بالظهور فوق التطبيقات (مطلوب)") {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
-            if (Build.VERSION.SDK_INT >= 29) {
+            if (Background.USAGE_ENABLED && Build.VERSION.SDK_INT >= 29) {
                 if (Background.usageGranted(this)) okRow("العدّ الدقيق عبر النظام (بيانات الاستخدام): مفعّل") else {
                     perms?.addView(label("لو فعّلت «الوصول لبيانات الاستخدام» لوَقفَة، النظام نفسه يحسب وقت فتح الشاشة، فيكون العدّ دقيقًا حتى لو أوقف الهاتف الخدمة في الخلفية. وَقفَة لا تقرأ إلا أوقات تشغيل الشاشة وقفلها، ولا ترى أي تطبيق تستخدمه.\nلو ظهر أن الخيار «محظور» أو غير متاح: افتح معلومات التطبيق من إعدادات الهاتف، اضغط ⋮ ثم «السماح بالإعدادات المقيّدة»، وارجع للمحاولة.", 13f).apply { setTextColor(Color.GRAY) }, lp(8))
                     permRow("تفعيل العدّ الدقيق (الوصول لبيانات الاستخدام)") {

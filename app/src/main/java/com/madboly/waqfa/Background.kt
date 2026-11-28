@@ -31,8 +31,9 @@ object Background {
     private const val CAP = 60 * 60 * 1000L
 
     /** Credits screen-on time since the last sample and re-arms the due alarm. Safe to call from anywhere, any time. */
+    const val USAGE_ENABLED = false
     fun usageGranted(c: Context): Boolean = try {
-        if (android.os.Build.VERSION.SDK_INT < 29) false else {
+        if (!USAGE_ENABLED || android.os.Build.VERSION.SDK_INT < 29) false else {
             val ao = c.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
             ao.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.packageName) == android.app.AppOpsManager.MODE_ALLOWED
         }
