@@ -45,6 +45,11 @@ class Store(ctx: Context) {
     var ayatRead: Int get() = i("ayat_read", 0); set(v) = pi("ayat_read", v)
     var pagesRead: Int get() = i("pages_read", 0); set(v) = pi("pages_read", v)
     var khatmas: Int get() = i("khatmas", 0); set(v) = pi("khatmas", v)
+    var mushafPage: Int get() = i("mushaf_page", 1); set(v) = pi("mushaf_page", v)
+    var markPage: Int get() = i("mark_page", 0); set(v) = pi("mark_page", v)
+    var mushafText: Boolean get() = b("mushaf_text", true); set(v) = pb("mushaf_text", v)
+    var mushafCount: Boolean get() = b("mushaf_count", false); set(v) = pb("mushaf_count", v)
+    var mushCounted: Int get() = i("mush_counted", 0); set(v) = pi("mush_counted", v)
     var wallMode: Boolean get() = b("wall_mode", false); set(v) = pb("wall_mode", v)
     var qmode: String get() = s("qmode", "page"); set(v) = ps("qmode", v)
     var vcount: Int get() = i("vcount", 5); set(v) = pi("vcount", v.coerceIn(1, 50))
@@ -138,7 +143,7 @@ class Store(ctx: Context) {
         o.put("days", daysCsv); o.put("total", totalPages); o.put("later", laterCount); o.put("sum_ms", sumMs); o.put("done_cnt", doneCount)
         o.put("city", city); o.put("country", country); o.put("p_before", pBefore); o.put("p_after", pAfter); o.put("prayer_on", prayerOn)
         o.put("auto_backup", autoBackup); o.put("mode", mode); o.put("max_day", maxPerDay); o.put("quiet_on", quietOn); o.put("quiet_from", quietFrom); o.put("quiet_to", quietTo); o.put("smart_video", smartVideo); o.put("books_prayer", booksPrayer)
-        o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("ayat_read", ayatRead); o.put("pages_read", pagesRead); o.put("khatmas", khatmas); o.put("half_screen", halfScreen); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
+        o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("mark_page", markPage); o.put("mushaf_text", mushafText); o.put("mushaf_count", mushafCount); o.put("ayat_read", ayatRead); o.put("pages_read", pagesRead); o.put("khatmas", khatmas); o.put("half_screen", halfScreen); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
         try { o.put("books", org.json.JSONArray(booksJson)); o.put("cur_book_title", org.json.JSONArray(booksJson).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == curBook }?.optString("title") ?: "" }) } catch (_: Throwable) {}
         return o.toString()
     }
@@ -147,6 +152,9 @@ class Store(ctx: Context) {
         if (o.optInt("v", 1) > 2) throw IllegalArgumentException("newer backup version")
         if (o.has("pin_from")) { pinFrom = o.getInt("pin_from"); pinTo = o.optInt("pin_to", pinFrom); pinUntil = o.optLong("pin_until", 0L) }
         if (o.has("usage_on")) usageOn = o.getBoolean("usage_on")
+        if (o.has("mark_page")) markPage = o.getInt("mark_page")
+        if (o.has("mushaf_text")) mushafText = o.getBoolean("mushaf_text")
+        if (o.has("mushaf_count")) mushafCount = o.getBoolean("mushaf_count")
         if (o.has("ayat_read")) ayatRead = o.getInt("ayat_read")
         if (o.has("pages_read")) pagesRead = o.getInt("pages_read")
         if (o.has("khatmas")) khatmas = o.getInt("khatmas")

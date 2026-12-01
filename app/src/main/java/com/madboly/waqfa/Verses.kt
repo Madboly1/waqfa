@@ -61,8 +61,16 @@ object Verses {
     private fun typeface(ctx: Context): Typeface = face ?: (try { Typeface.createFromAsset(ctx.applicationContext.assets, "AmiriQuran.ttf") } catch (_: Throwable) { Typeface.DEFAULT }).also { face = it }
 
     /** returns the scrolling verse view and the subtitle text */
-    fun view(ctx: Context, st: Store): Pair<View, String> {
-        val a = load(ctx); val start = cur(st); val n = st.vcount.coerceAtLeast(1)
+    fun view(ctx: Context, st: Store): Pair<View, String> = viewAt(ctx, cur(st), st.vcount.coerceAtLeast(1))
+
+    /** ayat of one Mushaf page, as a scrolling verse view */
+    fun pageView(ctx: Context, page: Int): Pair<View, String> {
+        val s0 = startOf(ctx, page); val e0 = if (page >= 604) load(ctx).size else startOf(ctx, page + 1)
+        return viewAt(ctx, s0, (e0 - s0).coerceAtLeast(1))
+    }
+
+    fun viewAt(ctx: Context, start: Int, n: Int): Pair<View, String> {
+        val a = load(ctx)
         val sb = SpannableStringBuilder()
         var first = ""; var lastSura = -1
         var i = start; var shown = 0
