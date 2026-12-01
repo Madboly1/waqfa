@@ -121,6 +121,8 @@ class Store(ctx: Context) {
         daysCsv = keep.joinToString(",") { it.key + ":" + it.value }
         totalPages = totalPages + 1; doneCount = doneCount + 1; sumMs = sumMs + accMsAtDone
     }
+    /** clears reading statistics only; current page, book progress and settings stay */
+    fun resetStats() { daysCsv = ""; totalPages = 0; doneCount = 0; sumMs = 0L; laterCount = 0; bookPages = 0; ayatRead = 0; pagesRead = 0; khatmas = 0 }
     fun pagesOn(c: Calendar): Int = dayMap()[fmt(c)] ?: 0
     fun streak(): Int {
         val m = dayMap(); val c = Calendar.getInstance()

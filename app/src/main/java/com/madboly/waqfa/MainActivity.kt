@@ -263,6 +263,12 @@ class MainActivity : Activity() {
                 val done = (bk.cur - 1).coerceAtLeast(0); val pc = if (bk.count > 0) done * 100 / bk.count else 0
                 s.addView(label("كتاب «${bk.title}»: ${ar(pc)}٪ · ${ar(done)} من ${ar(bk.count)} صفحة", 15f), lp(6))
             }
+            s.addView(btn("إعادة ضبط الإحصائيات", false) {
+                android.app.AlertDialog.Builder(this).setTitle("إعادة ضبط الإحصائيات؟")
+                    .setMessage("سيُمسح: إجمالي الورد، الأيام المتتالية، أرقام الأسبوع والرسم، متوسط الوقت، مرات «لاحقًا»، الآيات، صفحات المصحف، الختمات، وعدّ صفحات الكتب.\n\nلن يتغير: صفحتك الحالية، تقدّم الكتب، الإعدادات، والنسخة الاحتياطية في درايف.\n\nلا يمكن التراجع.")
+                    .setPositiveButton("مسح الإحصائيات") { _, _ -> store.resetStats(); toast("تمت إعادة الضبط"); showHome() }
+                    .setNegativeButton("إلغاء", null).show()
+            }, lp(12))
             s.addView(label("تُحسب من ضغطات «قرأت وردي» فقط. الكتب تُعدّ لوحدها ولا تدخل في الختمات والصفحات والآيات. العدّ يبدأ من هذا التحديث.", 12f).apply { setTextColor(Color.GRAY) }, lp(8))
         }
         val bottomPad = View(this); col.addView(bottomPad, LinearLayout.LayoutParams(-1, dp(16)))
