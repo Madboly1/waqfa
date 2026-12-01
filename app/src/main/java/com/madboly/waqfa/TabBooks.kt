@@ -208,21 +208,11 @@ internal fun MainActivity.showReader(b: Library.Book, at: Int = -1) {
 
     fun go(p: Int) { val np = p.coerceIn(1, total); showReader(b, np) }
 
-    val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean = true
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            if (e1 == null) return false
-            val dx = e2.x - e1.x; val dy = e2.y - e1.y
-            if (Math.abs(dx) > Math.abs(dy) * 1.4f && Math.abs(vx) > 600f) { go(if (dx > 0) cur + 1 else cur - 1); return true }
-            return false
-        }
-    })
     val area = object : android.widget.FrameLayout(this) {
         private var x0 = 0f
         private var y0 = 0f
         private var t0 = 0L
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-            gd.onTouchEvent(ev)
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; t0 = ev.eventTime }
                 MotionEvent.ACTION_UP -> {
@@ -251,7 +241,6 @@ internal fun MainActivity.showReader(b: Library.Book, at: Int = -1) {
         tv.setPadding(dp(16), dp(12), dp(16), dp(16))
         tv.text = Library.textPage(this, b, cur)
         val sc = ScrollView(this); sc.setBackgroundColor(booksBg()); sc.addView(tv)
-        sc.setOnTouchListener { _, ev -> gd.onTouchEvent(ev); false }
         area.addView(sc, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
     col.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(4), 0, dp(6)) })

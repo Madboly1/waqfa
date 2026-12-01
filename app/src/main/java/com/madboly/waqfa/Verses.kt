@@ -152,7 +152,7 @@ object Verses {
             f.sb.setSpan(ForegroundColorSpan(Color.parseColor("#0F5C4A")), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             f.sb.setSpan(RelativeSizeSpan(0.8f), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (marks.contains(i)) f.sb.setSpan(BackgroundColorSpan(Color.parseColor("#F3E7B8")), a0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            f.anchors.add(intArrayOf(a0, i))
+            f.anchors.add(intArrayOf(a0, i, f.sb.length))
             i++
         }
         f.next = i
@@ -163,6 +163,22 @@ object Verses {
         tv.setLineSpacing(0f, spacing); tv.layoutDirection = View.LAYOUT_DIRECTION_RTL; tv.textDirection = View.TEXT_DIRECTION_RTL
         val d = ctx.resources.displayMetrics.density
         tv.setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (28 * d).toInt())
+    }
+
+    /** the character range of one ayah inside the flow, or null */
+    fun ayaRange(f: Flow, idx: Int): IntArray? {
+        for (k in f.anchors.indices) {
+            if (f.anchors[k][1] == idx) return intArrayOf(f.anchors[k][0], f.anchors[k][2])
+        }
+        return null
+    }
+
+    /** paints or unpaints one ayah in the flow without rebuilding the text (keeps the scroll where it is) */
+    fun markSpan(f: Flow, idx: Int, on: Boolean) {
+        val r = ayaRange(f, idx) ?: return
+        for (sp in f.sb.getSpans(r[0], r[1], BackgroundColorSpan::class.java)) f.sb.removeSpan(sp)
+        if (on) f.sb.setSpan(BackgroundColorSpan(Color.parseColor("#F3E7B8")), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        f.tv.invalidate()
     }
 
     /** ayah index at a character offset of the flow, or -1 */

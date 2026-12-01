@@ -84,7 +84,8 @@ internal fun MainActivity.showMushaf() {
         private var y0 = 0f
         private var t0 = 0L
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-            gdRef?.onTouchEvent(ev)
+            // text mode feeds the detector from the ScrollView listener only, so one tap is one tap
+            if (!st.mushafText) gdRef?.onTouchEvent(ev)
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; t0 = ev.eventTime }
                 MotionEvent.ACTION_UP -> {
@@ -103,10 +104,11 @@ internal fun MainActivity.showMushaf() {
 
     val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            if (bar.visibility == View.VISIBLE) bar.visibility = View.GONE
-            return true
-        }
+
+        // a single touch does nothing at all; only a real double tap reacts
+        override fun onSingleTapUp(e: MotionEvent): Boolean = true
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean = true
+
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (st.mushafText) {
                 val f = flow
@@ -114,9 +116,15 @@ internal fun MainActivity.showMushaf() {
                     val off = f.tv.getOffsetForPosition(e.x, e.y + (scRef?.scrollY ?: 0))
                     val idx = Verses.ayaAt(f, off)
                     if (idx >= 0) {
-                        val added = Marks.toggleAya(st, idx, Verses.pageOf(act, idx))
-                        toast(if (added) "وقفت هنا: سورة " + Wird.surah(Verses.suraOf(act, idx)) + " آية " + Verses.ayaOf(act, idx) else "تم حذف العلامة")
-                        showMushaf(); return true
+                        val pg = Verses.pageOf(act, idx)
+                        val added = Marks.toggleAya(st, idx, pg)
+                        // mark it in place: the text is not rebuilt, so the reading position stays exactly where he is
+                        Verses.markSpan(f, idx, added)
+                        st.mushafView = pg; st.page = pg; st.vidx = idx
+                        val where = "سورة " + Wird.surah(Verses.suraOf(act, idx)) + " · آية " + Verses.ayaOf(act, idx)
+                        if (added) { sub.text = "وقفت عند: " + where; toast("وقفت هنا: " + where) }
+                        else { sub.text = "صفحة " + page; toast("تم حذف العلامة") }
+                        return true
                     }
                 }
                 bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -124,14 +132,6 @@ internal fun MainActivity.showMushaf() {
             }
             bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             return true
-        }
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            if (e1 == null) return false
-            val dx = e2.x - e1.x; val dy = e2.y - e1.y
-            if (Math.abs(dx) > Math.abs(dy) * 1.4f && Math.abs(vx) > 600f) {
-                go(if (dx > 0) page + 1 else page - 1); return true
-            }
-            return false
         }
     })
     gdRef = gd
@@ -163,7 +163,7 @@ internal fun MainActivity.showMushaf() {
     }
     root.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(dp(12), dp(2), dp(12), dp(4)) })
 
-    val hint = label(if (st.mushafText) "دبل تاب على آية يحفظها كـ«وقفت هنا» · مرّر للقراءة المتواصلة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
+    val hint = label(if (st.mushafText) "دبل تاب على آية يحفظها كـ«وقفت هنا» · اسحب يمينًا أو يسارًا لتغيير الصفحة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
     hint.setTextColor(Color.parseColor("#8A8A8A")); hint.gravity = Gravity.CENTER
     root.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(4)) })
 
