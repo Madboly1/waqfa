@@ -27,6 +27,10 @@ class MainActivity : Activity() {
     private var screen = "home"
     private var status: TextView? = null
     private var toggle: Button? = null
+    private var masterSw: Switch? = null
+    private var stDot: View? = null; private var stTitle: TextView? = null; private var stMode: TextView? = null; private var stBig: TextView? = null
+    private var stSub: TextView? = null; private var stFill: View? = null; private var stRest: View? = null; private var stMin: TextView? = null
+    private var stNext: TextView? = null; private var stIssue: TextView? = null
     private var perms: LinearLayout? = null
     private var presetRow: LinearLayout? = null
     private var pause: CheckBox? = null
@@ -171,11 +175,43 @@ class MainActivity : Activity() {
     private fun showHome() {
         screen = "home"
         val (sv, col) = page()
+        val topRow = LinearLayout(this); topRow.orientation = LinearLayout.HORIZONTAL; topRow.gravity = Gravity.CENTER_VERTICAL
+        val sw = Switch(this); sw.textSize = 14f; sw.setTextColor(green); masterSw = sw
+        sw.isChecked = store.enabled; sw.text = if (store.enabled) "مُفعّلة" else "متوقفة"
+        sw.setOnCheckedChangeListener { _, o -> if (o != store.enabled) toggleService() }
+        topRow.addView(sw, LinearLayout.LayoutParams(-2, -2))
+        topRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val gear = TextView(this); gear.text = "⚙"; gear.textSize = 22f; gear.gravity = Gravity.CENTER; gear.setTextColor(green)
+        gear.background = GradientDrawable().apply { setColor(Color.parseColor("#EBE3CD")); shape = GradientDrawable.OVAL }
+        gear.setOnClickListener { showSettings() }
+        topRow.addView(gear, LinearLayout.LayoutParams(dp(42), dp(42)))
+        col.addView(topRow, lp(0))
         val title = label("وَقفَة", 34f, true); title.setTextColor(green); title.gravity = Gravity.CENTER
         col.addView(title, lp(0))
         val verT = label("الإصدار " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Throwable) { "?" }), 12f); verT.gravity = Gravity.CENTER; verT.setTextColor(Color.GRAY); col.addView(verT, lp(2))
-        val c1 = card(); status = label("", 16f); c1.addView(status); col.addView(c1, lp(14))
-        toggle = btn("") { toggleService() }; col.addView(toggle, lp(10))
+        status = TextView(this)
+        val c1 = card(); c1.setPadding(dp(18), dp(16), dp(18), dp(16))
+        val hr = LinearLayout(this); hr.orientation = LinearLayout.HORIZONTAL; hr.gravity = Gravity.CENTER_VERTICAL
+        stDot = View(this); stDot!!.background = GradientDrawable().apply { setColor(Color.parseColor("#1EA97F")); shape = GradientDrawable.OVAL }
+        hr.addView(stDot, LinearLayout.LayoutParams(dp(11), dp(11)).apply { setMargins(0, 0, 0, 0) })
+        stTitle = label("", 17f, true).apply { setTextColor(green); setPadding(dp(8), 0, dp(8), 0) }; hr.addView(stTitle)
+        hr.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        stMode = label("", 12f).apply { setTextColor(Color.GRAY) }; hr.addView(stMode)
+        c1.addView(hr)
+        stBig = label("", 30f, true).apply { setTextColor(green) }; c1.addView(stBig, lp(10))
+        stSub = label("", 13f).apply { setTextColor(Color.parseColor("#777777")) }; c1.addView(stSub)
+        val pb = LinearLayout(this); pb.orientation = LinearLayout.HORIZONTAL; pb.background = GradientDrawable().apply { setColor(Color.parseColor("#EFE7CF")); cornerRadius = dp(5).toFloat() }
+        stFill = View(this); stFill!!.background = GradientDrawable().apply { setColor(gold); cornerRadius = dp(5).toFloat() }
+        stRest = View(this)
+        pb.addView(stFill, LinearLayout.LayoutParams(0, dp(10), 0f)); pb.addView(stRest, LinearLayout.LayoutParams(0, dp(10), 1000f))
+        c1.addView(pb, lp(10))
+        stMin = label("", 12f).apply { setTextColor(Color.GRAY) }; c1.addView(stMin, lp(4))
+        c1.addView(View(this).apply { setBackgroundColor(Color.parseColor("#EEEEEE")) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(12) })
+        c1.addView(label("وردك القادم", 12f).apply { setTextColor(Color.GRAY) }, lp(10))
+        stNext = label("", 16f); c1.addView(stNext, lp(2))
+        col.addView(c1, lp(14))
+        stIssue = label("", 14f).apply { setTextColor(Color.parseColor("#8A5A00")); setPadding(dp(14), dp(12), dp(14), dp(12)); background = GradientDrawable().apply { setColor(Color.parseColor("#FFF3DC")); cornerRadius = dp(14).toFloat() }; visibility = View.GONE }
+        col.addView(stIssue, lp(10))
         val cb = Library.current(store)
         if (store.mode != "quran" && cb != null) {
             val bc = card(); bc.addView(label("الكتاب الحالي", 12f).apply { setTextColor(Color.GRAY) }); bc.addView(label(cb.title, 17f, true))
@@ -192,7 +228,7 @@ class MainActivity : Activity() {
         }
         val wk = (0..6).sumOf { val c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, -it); store.pagesOn(c) }
         row.addView(stat("أيام متتالية", store.streak().toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(6), 0) })
-        row.addView(stat("صفحات هذا الأسبوع", wk.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), 0, 0, 0) })
+        row.addView(stat("ورد منجز هذا الأسبوع", wk.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), 0, 0, 0) })
         col.addView(row, lp(14))
 
         val ch = card(); ch.addView(label("آخر ٧ أيام", 12f).apply { setTextColor(Color.GRAY) })
@@ -208,12 +244,28 @@ class MainActivity : Activity() {
 
         val c3 = card()
         val avg = if (store.doneCount > 0) (store.sumMs / store.doneCount / 60000).toString() + " د" else "-"
-        c3.addView(label("إجمالي الصفحات: ${store.totalPages}", 15f))
+        c3.addView(label("إجمالي الورد: ${store.totalPages}", 15f))
         c3.addView(label("متوسط وقت الشاشة قبل الورد: $avg", 15f), lp(6))
         c3.addView(label("مرات «لاحقًا»: ${store.laterCount}", 15f), lp(6))
-        if (store.bookPages > 0) c3.addView(label("منها من الكتب: ${store.bookPages}", 15f), lp(6))
         col.addView(c3, lp(12))
-        col.addView(btn("⚙ الإعدادات", false) { showSettings() }, lp(16))
+        section(col, "تفاصيل القراءة", false) { s ->
+            fun ar(n: Int): String { val d = "٠١٢٣٤٥٦٧٨٩"; return n.toString().map { d[it - '0'] }.joinToString("") }
+            val r3 = LinearLayout(this); r3.orientation = LinearLayout.HORIZONTAL
+            for ((t, v) in listOf("ختمات" to store.khatmas, "صفحات المصحف" to store.pagesRead, "آيات" to store.ayatRead)) {
+                val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.gravity = Gravity.CENTER; c.setPadding(dp(6), dp(10), dp(6), dp(10))
+                c.background = GradientDrawable().apply { setColor(Color.parseColor("#FCF7EC")); cornerRadius = dp(14).toFloat() }
+                c.addView(label(ar(v), 24f, true).apply { setTextColor(gold); gravity = Gravity.CENTER }); c.addView(label(t, 12f).apply { setTextColor(Color.GRAY); gravity = Gravity.CENTER })
+                r3.addView(c, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+            }
+            s.addView(r3, lp(4))
+            s.addView(label("من الكتب: ${ar(store.bookPages)} صفحة", 15f), lp(10))
+            Library.current(store)?.let { bk ->
+                val done = (bk.cur - 1).coerceAtLeast(0); val pc = if (bk.count > 0) done * 100 / bk.count else 0
+                s.addView(label("كتاب «${bk.title}»: ${ar(pc)}٪ · ${ar(done)} من ${ar(bk.count)} صفحة", 15f), lp(6))
+            }
+            s.addView(label("تُحسب من ضغطات «قرأت وردي» فقط. الكتب تُعدّ لوحدها ولا تدخل في الختمات والصفحات والآيات. العدّ يبدأ من هذا التحديث.", 12f).apply { setTextColor(Color.GRAY) }, lp(8))
+        }
+        val bottomPad = View(this); col.addView(bottomPad, LinearLayout.LayoutParams(-1, dp(16)))
         setContentView(sv); refresh()
     }
 
@@ -619,7 +671,26 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) reasons.add("الإشعارات غير مسموحة")
         val hold = if (on && store.holdMsg.isNotEmpty()) "\n" + store.holdMsg else ""
         val why = if (reasons.isEmpty()) "" else "\nلماذا لم تظهر النافذة؟\n- " + reasons.joinToString("\n- ")
-        status?.text = svc + err + hold + why + "\nالعداد: ${mmss(sec)} من ${mmss(tgt * 60L)}\n${nextLabel()}\nآخر نبضة للخدمة: " + (if (store.lastTick > 0) "$age ث" else "لم تبدأ")
+        fun ar(n: Long): String { val d = "٠١٢٣٤٥٦٧٨٩"; return n.toString().map { d[it - '0'] }.joinToString("") }
+        fun mins(n: Long): String = when { n <= 0L -> "أقل من دقيقة"; n == 1L -> "دقيقة"; n == 2L -> "دقيقتان"; n in 3..10 -> ar(n) + " دقائق"; else -> ar(n) + " دقيقة" }
+        val nowMs = System.currentTimeMillis()
+        var remMs = Long.MAX_VALUE; var frac = 0.0; var modeTxt = ""; var detail = ""
+        if (store.usageOn) { remMs = store.targetMin * 60000L - store.accMs; frac = store.accMs.toDouble() / (store.targetMin * 60000L); modeTxt = "حسب استخدام الهاتف"; detail = "${ar((store.accMs / 60000))} من ${ar(store.targetMin.toLong())} دقيقة استخدام" }
+        if (store.periodic) { val pr = store.perDueAt() - nowMs; if (pr < remMs) { remMs = pr; frac = 1.0 - pr.toDouble() / (store.periodMin * 60000L); modeTxt = "تذكير دوري"; detail = "كل ${ar(store.periodMin.toLong())} دقيقة" } }
+        val running = on && ticking
+        (stDot?.background as? GradientDrawable)?.setColor(Color.parseColor(if (running) "#1EA97F" else "#B0A98F"))
+        stTitle?.text = if (!on) "وَقفَة متوقفة" else if (running) "وَقفَة تعمل" else "وَقفَة لا تعمل الآن"
+        stMode?.text = if (!on) "" else modeTxt
+        if (!on) { stBig?.text = "—"; stSub?.text = "شغّل المفتاح في الأعلى"; frac = 0.0; stMin?.text = "" }
+        else if (remMs == Long.MAX_VALUE) { stBig?.text = "—"; stSub?.text = "كل التذكيرات مطفأة من الإعدادات"; frac = 0.0; stMin?.text = "" }
+        else { stBig?.text = mins((remMs + 59999) / 60000).let { if (remMs <= 0) "الآن" else it }; stSub?.text = if (remMs <= 0) "وردك جاهز" else "باقية حتى وردك القادم"; stMin?.text = detail }
+        val fr = frac.coerceIn(0.0, 1.0)
+        (stFill?.layoutParams as? LinearLayout.LayoutParams)?.let { it.weight = (fr * 1000).toFloat(); stFill?.layoutParams = it }
+        (stRest?.layoutParams as? LinearLayout.LayoutParams)?.let { it.weight = ((1 - fr) * 1000).toFloat().coerceAtLeast(0.01f); stRest?.layoutParams = it }
+        stNext?.text = nextLabel().substringAfter(": ")
+        val issues = reasons + (if (hold.isNotEmpty()) listOf(store.holdMsg) else emptyList())
+        if (on && issues.isNotEmpty()) { stIssue?.visibility = View.VISIBLE; stIssue?.text = "⚠ " + issues.joinToString("\n⚠ ") } else stIssue?.visibility = View.GONE
+        masterSw?.let { w -> w.setOnCheckedChangeListener(null); w.isChecked = on; w.text = if (on) "مُفعّلة" else "متوقفة"; w.setOnCheckedChangeListener { _, o -> if (o != store.enabled) toggleService() } }
         toggle?.text = if (on) "إيقاف وَقفَة" else "تشغيل وَقفَة"
         if (screen != "settings") return
         presetRow?.let { pr ->

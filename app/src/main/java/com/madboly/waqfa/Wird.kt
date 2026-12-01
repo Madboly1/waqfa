@@ -17,7 +17,25 @@ object Wird {
 
     fun applyDone(st: Store, book: Library.Book?, page: Int) {
         st.recordDone(st.accMs)
-        if (book != null) { Library.advance(st, book.id); st.bookPages = st.bookPages + 1 } else if (st.qmode == "verses") { Verses.advance(st); if (st.pinActive() && st.page !in st.pinFrom..st.pinTo) { st.page = st.pinFrom; st.vidx = Verses.startOf(st.appCtx, st.pinFrom) } } else { st.page = if (st.pinActive() && page + 1 > st.pinTo) st.pinFrom else page + 1; st.vidx = -1 }
+        if (book != null) { Library.advance(st, book.id); st.bookPages = st.bookPages + 1 }
+        else if (st.qmode == "verses") {
+            // counts only this confirmed press: ayat actually shown, pages the reading moved past, and a khatma when the order wraps
+            val n = Verses.load(st.appCtx).size.coerceAtLeast(1); val i0 = Verses.cur(st); val p0 = Verses.pageOf(st.appCtx, i0)
+            val wrapped = i0 + st.vcount.coerceAtLeast(1) >= n
+            st.ayatRead = st.ayatRead + minOf(st.vcount.coerceAtLeast(1), n - i0)
+            Verses.advance(st)
+            val passed = if (wrapped) 604 - p0 + 1 else (st.page - p0).coerceAtLeast(0)
+            st.pagesRead = st.pagesRead + passed
+            if (wrapped && !st.pinActive()) st.khatmas = st.khatmas + 1
+            if (st.pinActive() && st.page !in st.pinFrom..st.pinTo) { st.page = st.pinFrom; st.vidx = Verses.startOf(st.appCtx, st.pinFrom) }
+        } else {
+            val a = if (page < 604) Verses.startOf(st.appCtx, page + 1) - Verses.startOf(st.appCtx, page) else 6236 - Verses.startOf(st.appCtx, 604)
+            st.ayatRead = st.ayatRead + a.coerceAtLeast(0); st.pagesRead = st.pagesRead + 1
+            if (st.pinActive() && page + 1 > st.pinTo) st.page = st.pinFrom
+            else if (page + 1 > 604) { st.page = 1; if (!st.pinActive()) st.khatmas = st.khatmas + 1 }
+            else st.page = page + 1
+            st.vidx = -1
+        }
         if (st.mode == "alt" && Library.current(st) != null) st.altTurn = 1 - st.altTurn
         st.accMs = 0L; if (st.periodic) st.periodReset()
     }
