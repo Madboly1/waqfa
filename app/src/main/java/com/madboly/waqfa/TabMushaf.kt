@@ -1,0 +1,229 @@
+package com.madboly.waqfa
+
+import android.app.AlertDialog
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.Locale
+
+internal fun MainActivity.mushafBg(): Int = when (store.mushafTheme) { 1 -> Color.parseColor("#F7EFDE"); 2 -> Color.parseColor("#121A19"); else -> Color.parseColor("#FBF7EC") }
+internal fun MainActivity.mushafFg(): Int = when (store.mushafTheme) { 1 -> Color.parseColor("#3A2E22"); 2 -> Color.parseColor("#E9E3D3"); else -> Color.parseColor("#1D1D1D") }
+
+internal fun MainActivity.keepScreen(on: Boolean) {
+    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+}
+
+/** the shared reading place moves to where he stopped when he leaves the Mushaf */
+internal fun MainActivity.leaveMushaf() {
+    if (screen != "mushaf") return
+    val st = store
+    st.page = st.mushafView.coerceIn(1, 604); st.vidx = -1
+    val read = mushafRead
+    mushafRead = false
+    if (read) wirdPrompt()
+}
+
+internal fun MainActivity.wirdPrompt() {
+    try {
+        AlertDialog.Builder(this)
+            .setTitle("تحسبها وردي؟")
+            .setMessage("قرأت في المصحف الآن. تحب تحتسب القراءة في ورد اليوم؟")
+            .setPositiveButton("احسبها وردي") { _, _ -> Wird.applyDone(store, null, store.page); toast("تم احتساب الورد") }
+            .setNegativeButton("لا، خلّيها للورد", null)
+            .show()
+    } catch (_: Throwable) {}
+}
+
+internal fun MainActivity.showMushaf() {
+    screen = "mushaf"
+    val st = store
+    keepScreen(st.mushafKeepOn)
+    val act = this
+    val page = st.mushafView.coerceIn(1, 604)
+    val root = LinearLayout(this); root.orientation = LinearLayout.VERTICAL
+    root.setBackgroundColor(mushafBg())
+
+    val suraName = Wird.surahName(page)
+    val sub = label("صفحة " + page + (if (suraName.isEmpty()) "" else "  ·  " + suraName), 13f, true)
+    sub.setTextColor(if (st.mushafTheme == 2) Color.parseColor("#CFC9B8") else green); sub.gravity = Gravity.CENTER
+    root.addView(sub, lp(2))
+
+    val bar = LinearLayout(this); bar.orientation = LinearLayout.HORIZONTAL
+    bar.setPadding(dp(8), dp(2), dp(8), dp(4)); bar.visibility = View.GONE
+    fun barBtn(t: String, f: () -> Unit) {
+        val b = btn(t, false) { f() }; b.textSize = 12f
+        bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+    }
+    barBtn("المرجعيات") { showMarks() }
+    barBtn(if (Marks.hasPage(st, page)) "إزالة العلامة" else "وقفت هنا") {
+        val on = Marks.togglePage(st, page)
+        toast(if (on) "تم حفظ العلامة: صفحة $page" else "تم حذف العلامة")
+        showMushaf()
+    }
+    barBtn("مكان وردي") { st.mushafView = st.page; st.vidx = -1; toast("مكان الورد: صفحة " + st.page); showMushaf() }
+    root.addView(bar, lp(2))
+
+    fun go(p: Int) { st.mushafView = p.coerceIn(1, 604); mushafRead = true; showMushaf() }
+
+    var flow: Verses.Flow? = null
+    var scRef: ScrollView? = null
+    var gdRef: GestureDetector? = null
+
+    val area = object : FrameLayout(this) {
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean { gdRef?.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+    }
+    area.background = GradientDrawable().apply { setColor(mushafBg()); cornerRadius = dp(18).toFloat() }
+
+    val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (bar.visibility == View.VISIBLE) bar.visibility = View.GONE
+            return true
+        }
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (st.mushafText) {
+                val f = flow
+                if (f != null) {
+                    val off = f.tv.getOffsetForPosition(e.x, e.y + (scRef?.scrollY ?: 0))
+                    val idx = Verses.ayaAt(f, off)
+                    if (idx >= 0) {
+                        val added = Marks.toggleAya(st, idx, Verses.pageOf(act, idx))
+                        toast(if (added) "وقفت هنا: سورة " + Wird.surah(Verses.suraOf(act, idx)) + " آية " + Verses.ayaOf(act, idx) else "تم حذف العلامة")
+                        showMushaf(); return true
+                    }
+                }
+                bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                return true
+            }
+            bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            return true
+        }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (e1 == null) return false
+            val dx = e2.x - e1.x; val dy = e2.y - e1.y
+            if (Math.abs(dx) > Math.abs(dy) * 1.4f && Math.abs(vx) > 600f) {
+                go(if (dx > 0) page + 1 else page - 1); return true
+            }
+            return false
+        }
+    })
+    gdRef = gd
+
+    if (st.mushafText) {
+        val f = Verses.flowNew(this, page, 6, st.mushafFont.toFloat(), st.mushafSpacing / 10f, mushafFg(), Marks.ayaSet(st))
+        flow = f; scRef = f.sc
+        f.sc.setBackgroundColor(mushafBg())
+        f.sc.setOnTouchListener { _, ev -> gd.onTouchEvent(ev); false }
+        f.sc.setOnScrollChangeListener { v, _, _, _, _ ->
+            if (!v.canScrollVertically(1)) {
+                val ff = flow ?: return@setOnScrollChangeListener
+                if (ff.next < Verses.count(this)) { Verses.appendPages(this, ff, 6, Marks.ayaSet(st)); ff.tv.text = ff.sb }
+            }
+        }
+        area.addView(f.sc, FrameLayout.LayoutParams(-1, -1))
+    } else {
+        val img = ImageView(this); img.scaleType = ImageView.ScaleType.FIT_CENTER; img.setPadding(dp(4), dp(4), dp(4), dp(4))
+        try { assets.open(String.format(Locale.US, "pages/p%03d.webp", page)).use { BitmapFactory.decodeStream(it) }?.let { img.setImageBitmap(it) } } catch (_: Throwable) {}
+        if (st.mushafTheme == 2) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(150, 0, 0, 0), android.graphics.PorterDuff.Mode.MULTIPLY)
+        else if (st.mushafTheme == 1) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(38, 176, 122, 42), android.graphics.PorterDuff.Mode.MULTIPLY)
+        area.addView(img, FrameLayout.LayoutParams(-1, -1))
+        if (Marks.hasPage(st, page)) {
+            val tag = label("وقفت هنا", 11f, true); tag.setTextColor(Color.WHITE); tag.setPadding(dp(10), dp(5), dp(10), dp(5))
+            tag.background = GradientDrawable().apply { setColor(green); cornerRadius = dp(10).toFloat() }
+            val tlp = FrameLayout.LayoutParams(-2, -2); tlp.gravity = Gravity.TOP or Gravity.START; tlp.setMargins(dp(10), dp(10), 0, 0)
+            area.addView(tag, tlp)
+        }
+    }
+    root.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(dp(12), dp(2), dp(12), dp(4)) })
+
+    val hint = label(if (st.mushafText) "دبل تاب على آية يحفظها كـ«وقفت هنا» · مرّر للقراءة المتواصلة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
+    hint.setTextColor(Color.parseColor("#8A8A8A")); hint.gravity = Gravity.CENTER
+    root.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(4)) })
+
+    fun row(vararg v: View): LinearLayout {
+        val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+        r.setPadding(dp(10), 0, dp(10), 0)
+        for (x in v) r.addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        return r
+    }
+
+    val jump = btn("الانتقال", false) {
+        val lay = LinearLayout(this); lay.orientation = LinearLayout.VERTICAL; lay.setPadding(dp(20), dp(10), dp(20), dp(4)); lay.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        var dlg: AlertDialog? = null
+        val pf = numField("رقم الصفحة (١ إلى ٦٠٤)", ""); lay.addView(pf)
+        lay.addView(btn("اذهب للصفحة", false) { val v = num(pf.text.toString()); if (v != null && v in 1..604) { dlg?.dismiss(); go(v) } else toast("اكتب رقم من ١ إلى ٦٠٤") }, lp(8))
+        val sf = numField("رقم السورة (١ إلى ١١٤)", ""); lay.addView(sf, lp(8))
+        lay.addView(btn("اذهب للسورة", false) { val v = num(sf.text.toString()); val pg = if (v != null) Wird.surahPages(v) else null; if (pg != null) { dlg?.dismiss(); go(pg.first) } else toast("اكتب رقم سورة صحيح") }, lp(8))
+        val lm = Marks.latest(st)
+        if (lm != null) lay.addView(btn("الذهاب إلى علامتي (صفحة ${lm.page})", true) { dlg?.dismiss(); go(lm.page) }, lp(8))
+        dlg = AlertDialog.Builder(this).setTitle("الانتقال").setView(lay).setNegativeButton("إغلاق", null).show()
+    }
+    val markBtn = btn("علامتي", false) {
+        val lm = Marks.latest(st)
+        if (lm == null) toast("لا توجد علامة بعد") else { go(lm.page); toast("علامتك: صفحة " + lm.page) }
+    }
+    val mode = btn(if (st.mushafText) "عرض: صورة" else "عرض: نص", false) { st.mushafText = !st.mushafText; showMushaf() }
+
+    if (st.mushafCount) {
+        val done = btn(if (st.mushCounted == page) "تم احتساب الصفحة ✓" else "أتممت الصفحة", true) {
+            if (st.mushCounted == page) toast("هذه الصفحة محسوبة")
+            else {
+                st.ayatRead = st.ayatRead + Wird.ayatOnPage(this, page); st.pagesRead = st.pagesRead + 1
+                if (page == 604) st.khatmas = st.khatmas + 1
+                st.mushCounted = page; toast("تم احتساب الصفحة")
+                go(if (page < 604) page + 1 else 1)
+            }
+        }
+        root.addView(row(jump, markBtn, mode, done), lp(2))
+    } else root.addView(row(jump, markBtn, mode), lp(2))
+
+    shell("mushaf", root, null)
+}
+
+internal fun MainActivity.showMarks() {
+    screen = "marks"
+    val st = store
+    val (sv, col) = page()
+    val hdr = LinearLayout(this); hdr.orientation = LinearLayout.HORIZONTAL; hdr.gravity = Gravity.CENTER_VERTICAL
+    val back = TextView(this); back.text = "→"; back.textSize = 18f; back.gravity = Gravity.CENTER; back.setTextColor(green)
+    back.background = GradientDrawable().apply { setColor(Color.parseColor("#EBE3CD")); shape = GradientDrawable.OVAL }
+    back.setOnClickListener { showMushaf() }
+    hdr.addView(back, LinearLayout.LayoutParams(dp(36), dp(36)))
+    hdr.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
+    val title = label("المرجعيات", 22f, true); title.setTextColor(green); hdr.addView(title)
+    col.addView(hdr, lp(0))
+
+    val marks = Marks.list(st).sortedByDescending { it.ts }
+    if (marks.isEmpty()) {
+        col.addView(label("لا توجد علامات بعد. في المصحف اعمل دبل تاب ثم «وقفت هنا» (وضع الصور) أو دبل تاب على آية (وضع النص).", 13f), lp(12))
+    }
+    for (m in marks) {
+        val c = card()
+        val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL; r.gravity = Gravity.CENTER_VERTICAL
+        val what = if (m.kind == "page") "صفحة " + m.page + (Wird.surahName(m.page).let { if (it.isEmpty()) "" else " · " + it })
+        else "سورة " + Wird.surah(Verses.suraOf(this, m.idx)) + " · آية " + Verses.ayaOf(this, m.idx)
+        val t = label(what, 14f, true); t.setTextColor(Color.parseColor("#222222"))
+        r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        val del = btn("حذف", false) { Marks.remove(st, m); showMarks() }
+        r.addView(del, LinearLayout.LayoutParams(dp(64), -2))
+        c.addView(r)
+        c.addView(label(if (m.kind == "page") "علامة صفحة" else "علامة آية", 11f).apply { setTextColor(Color.GRAY) }, lp(2))
+        c.setOnClickListener {
+            st.mushafView = m.page
+            if (m.kind == "aya") st.mushafText = true
+            showMushaf()
+        }
+        col.addView(c, lp(8))
+    }
+    setContentView(sv)
+}

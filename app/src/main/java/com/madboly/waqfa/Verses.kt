@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
@@ -64,12 +65,12 @@ object Verses {
     fun view(ctx: Context, st: Store): Pair<View, String> = viewAt(ctx, cur(st), st.vcount.coerceAtLeast(1))
 
     /** ayat of one Mushaf page, as a scrolling verse view */
-    fun pageView(ctx: Context, page: Int): Pair<View, String> {
+    fun pageView(ctx: Context, page: Int, size: Float = 25f): Pair<View, String> {
         val s0 = startOf(ctx, page); val e0 = if (page >= 604) load(ctx).size else startOf(ctx, page + 1)
-        return viewAt(ctx, s0, (e0 - s0).coerceAtLeast(1))
+        return viewAt(ctx, s0, (e0 - s0).coerceAtLeast(1), size)
     }
 
-    fun viewAt(ctx: Context, start: Int, n: Int): Pair<View, String> {
+    fun viewAt(ctx: Context, start: Int, n: Int, size: Float = 25f): Pair<View, String> {
         val a = load(ctx)
         val sb = SpannableStringBuilder()
         var first = ""; var lastSura = -1
@@ -92,11 +93,81 @@ object Verses {
         }
         val d = ctx.resources.displayMetrics.density
         val tv = TextView(ctx)
-        tv.text = sb; tv.typeface = typeface(ctx); tv.textSize = 25f; tv.setTextColor(Color.parseColor("#1d1d1d"))
+        tv.text = sb; tv.typeface = typeface(ctx); tv.textSize = size; tv.setTextColor(Color.parseColor("#1d1d1d"))
         tv.setLineSpacing(0f, 1.7f); tv.layoutDirection = View.LAYOUT_DIRECTION_RTL; tv.textDirection = View.TEXT_DIRECTION_RTL
         tv.setPadding((20 * d).toInt(), (16 * d).toInt(), (20 * d).toInt(), (20 * d).toInt())
         val sc = ScrollView(ctx); sc.addView(tv)
         val sub = ar(shown) + " آيات · سورة " + first
         return Pair(sc, sub)
+    }
+
+    fun suraOf(ctx: Context, idx: Int): Int = load(ctx).getOrNull(idx)?.sura ?: 1
+    fun ayaOf(ctx: Context, idx: Int): Int = load(ctx).getOrNull(idx)?.aya ?: 1
+    fun count(ctx: Context): Int = load(ctx).size
+    fun arNum(n: Int): String = ar(n)
+
+    /** one continuous scrolling text that can grow page after page */
+    class Flow(val sc: ScrollView, val tv: TextView, val sb: SpannableStringBuilder, var next: Int, val anchors: MutableList<IntArray>)
+
+    fun flowNew(ctx: Context, fromPage: Int, pages: Int, size: Float, spacing: Float, color: Int, marks: Set<Int>): Flow {
+        val tv = TextView(ctx)
+        val f = Flow(ScrollView(ctx), tv, SpannableStringBuilder(), startOf(ctx, fromPage.coerceIn(1, 604)), ArrayList())
+        style(ctx, tv, size, spacing, color)
+        f.sc.addView(tv)
+        appendPages(ctx, f, pages, marks)
+        return f
+    }
+
+    fun appendPages(ctx: Context, f: Flow, pages: Int, marks: Set<Int>) {
+        val a = load(ctx); val n = a.size
+        var i = f.next
+        if (i >= n) return
+        val targetPage = pageOf(ctx, i) + pages - 1
+        var lastSura = -1
+        var lastPage = -1
+        if (i > 0) { lastPage = pageOf(ctx, i - 1); lastSura = a.getOrNull(i - 1)?.sura ?: -1 }
+        while (i < n && pageOf(ctx, i) <= targetPage) {
+            val v = a[i]
+            val pg = pageOf(ctx, i)
+            if (pg != lastPage) {
+                if (f.sb.isNotEmpty()) f.sb.append("\n")
+                val t = "صفحة " + ar(pg)
+                val s0 = f.sb.length; f.sb.append(t).append("\n")
+                f.sb.setSpan(ForegroundColorSpan(Color.parseColor("#9A9A9A")), s0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                f.sb.setSpan(RelativeSizeSpan(0.6f), s0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                lastPage = pg; lastSura = -1
+            }
+            if (v.sura != lastSura) {
+                if (f.sb.isNotEmpty()) f.sb.append("\n")
+                val t = "سورة " + Wird.surah(v.sura) + "\n"
+                val s0 = f.sb.length; f.sb.append(t)
+                f.sb.setSpan(ForegroundColorSpan(Color.parseColor("#0F5C4A")), s0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                f.sb.setSpan(StyleSpan(Typeface.BOLD), s0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                lastSura = v.sura
+            }
+            val a0 = f.sb.length
+            f.sb.append(v.text).append(' ')
+            val m0 = f.sb.length; f.sb.append("\uFD3F" + ar(v.aya) + "\uFD3E ")
+            f.sb.setSpan(ForegroundColorSpan(Color.parseColor("#0F5C4A")), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            f.sb.setSpan(RelativeSizeSpan(0.8f), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (marks.contains(i)) f.sb.setSpan(BackgroundColorSpan(Color.parseColor("#F3E7B8")), a0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            f.anchors.add(intArrayOf(a0, i))
+            i++
+        }
+        f.next = i
+    }
+
+    private fun style(ctx: Context, tv: TextView, size: Float, spacing: Float, color: Int) {
+        tv.typeface = typeface(ctx); tv.textSize = size; tv.setTextColor(color)
+        tv.setLineSpacing(0f, spacing); tv.layoutDirection = View.LAYOUT_DIRECTION_RTL; tv.textDirection = View.TEXT_DIRECTION_RTL
+        val d = ctx.resources.displayMetrics.density
+        tv.setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (28 * d).toInt())
+    }
+
+    /** ayah index at a character offset of the flow, or -1 */
+    fun ayaAt(f: Flow, off: Int): Int {
+        var r = -1
+        for (x in f.anchors) { if (x[0] <= off) r = x[1] else break }
+        return r
     }
 }

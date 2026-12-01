@@ -22,68 +22,70 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private lateinit var store: Store
+    internal lateinit var store: Store
     private val h = Handler(Looper.getMainLooper())
-    private var screen = "home"
+    internal var screen = "home"
     private var status: TextView? = null
     private var toggle: Button? = null
     private var masterSw: Switch? = null
     private var stDot: View? = null; private var stTitle: TextView? = null; private var stMode: TextView? = null; private var stBig: TextView? = null
     private var stSub: TextView? = null; private var stFill: View? = null; private var stRest: View? = null; private var stMin: TextView? = null
     private var stNext: TextView? = null; private var stIssue: TextView? = null
-    private var perms: LinearLayout? = null
-    private var presetRow: LinearLayout? = null
-    private var pause: CheckBox? = null
-    private var durField: EditText? = null
-    private var pageField: EditText? = null
-    private var accountText: TextView? = null
-    private var backupText: TextView? = null
-    private var prayerText: TextView? = null
+    internal var settingsTab = "home"
+    internal var mushafRead = false
+    internal var perms: LinearLayout? = null
+    internal var presetRow: LinearLayout? = null
+    internal var pause: CheckBox? = null
+    internal var durField: EditText? = null
+    internal var pageField: EditText? = null
+    internal var accountText: TextView? = null
+    internal var backupText: TextView? = null
+    internal var prayerText: TextView? = null
     private var permSig = ""
     private var backAt = 0L
     private var obPage: Int get() = store.obPage; set(v) { store.obPage = v }
     private var obRender: (() -> Unit)? = null
-    private var booksBox: LinearLayout? = null
-    private var redrawBooks: (() -> Unit)? = null
-    private val green = Color.parseColor("#0F5C4A")
+    internal var booksBox: LinearLayout? = null
+    internal var redrawBooks: (() -> Unit)? = null
+    internal val green = Color.parseColor("#0F5C4A")
     private val gold = Color.parseColor("#C9A24A")
-    private val cream = Color.parseColor("#FBF7EC")
+    internal val cream = Color.parseColor("#FBF7EC")
 
-    private fun num(t: String): Int? {
+    internal fun num(t: String): Int? {
         val sb = StringBuilder()
         for (c in t.trim()) sb.append(when (c) { in '\u0660'..'\u0669' -> '0' + (c - '\u0660'); in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0'); else -> c })
         return sb.toString().toIntOrNull()
     }
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+    internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    internal fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
-    private fun btn(t: String, filled: Boolean = true, onClick: () -> Unit): Button {
+    internal fun btn(t: String, filled: Boolean = true, onClick: () -> Unit): Button {
         val b = Button(this); b.text = t; b.isAllCaps = false
         b.setTextColor(if (filled) Color.WHITE else green)
         b.background = GradientDrawable().apply { setColor(if (filled) green else Color.parseColor("#E9E2CE")); cornerRadius = dp(12).toFloat() }
         b.setOnClickListener { onClick() }
         return b
     }
-    private fun lp(top: Int = 8) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
-    private fun label(t: String, size: Float = 15f, bold: Boolean = false): TextView {
+    internal fun lp(top: Int = 8) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
+    internal fun label(t: String, size: Float = 15f, bold: Boolean = false): TextView {
         val v = TextView(this); v.text = t; v.textSize = size; v.setTextColor(Color.parseColor("#222222"))
         if (bold) v.setTypeface(v.typeface, android.graphics.Typeface.BOLD); return v
     }
-    private fun card(): LinearLayout {
+    internal fun card(): LinearLayout {
         val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPadding(dp(14), dp(12), dp(14), dp(12))
         c.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(16).toFloat() }
         return c
     }
-    private fun page(): Pair<ScrollView, LinearLayout> {
+    internal fun page(): Pair<ScrollView, LinearLayout> {
         val sv = ScrollView(this); sv.setBackgroundColor(cream); sv.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(20), dp(36), dp(20), dp(28)); sv.addView(col)
         return Pair(sv, col)
     }
-    private fun numField(hint: String, value: String): EditText {
+    internal fun numField(hint: String, value: String): EditText {
         val e = EditText(this); e.hint = hint; e.inputType = InputType.TYPE_CLASS_NUMBER; e.setText(value); return e
     }
-    private fun textRow(e: EditText, saveTxt: String, onSave: () -> Unit): LinearLayout {
+    internal fun textRow(e: EditText, saveTxt: String, onSave: () -> Unit): LinearLayout {
         val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL; r.gravity = Gravity.CENTER_VERTICAL
         r.addView(e, LinearLayout.LayoutParams(0, -2, 1f)); r.addView(btn(saveTxt, false, onSave)); return r
     }
@@ -204,6 +206,16 @@ class MainActivity : Activity() {
         col.addView(c1, lp(14))
         stIssue = label("", 14f).apply { setTextColor(Color.parseColor("#8A5A00")); setPadding(dp(14), dp(12), dp(14), dp(12)); background = GradientDrawable().apply { setColor(Color.parseColor("#FFF3DC")); cornerRadius = dp(14).toFloat() }; visibility = View.GONE }
         col.addView(stIssue, lp(10))
+        if (store.usageOn && Build.VERSION.SDK_INT >= 29 && !Background.usageGranted(this)) {
+            val pw = label("⚠ إذن «الوصول لبيانات الاستخدام» غير مفعّل، والعدّ حاليًا تقديري. اضغط هنا لتفعيله.", 13f, true)
+            pw.setTextColor(Color.parseColor("#B3261E")); pw.setPadding(dp(14), dp(12), dp(14), dp(12))
+            pw.background = GradientDrawable().apply { setColor(Color.parseColor("#FBE4E2")); cornerRadius = dp(12).toFloat() }
+            pw.setOnClickListener {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) }
+                catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
+            }
+            col.addView(pw, lp(10))
+        }
         val cb = Library.current(store)
         if (store.mode != "quran" && cb != null) {
             val bc = card(); bc.addView(label("الكتاب الحالي", 12f).apply { setTextColor(Color.GRAY) }); bc.addView(label(cb.title, 17f, true))
@@ -268,16 +280,17 @@ class MainActivity : Activity() {
     }
 
     // ---------------- Shell (top bar with gear, bottom navigation) ----------------
-    private fun shell(tab: String, content: View, right: View?) {
+    internal fun shell(tab: String, content: View, right: View?) {
         screen = tab
         val root = LinearLayout(this); root.orientation = LinearLayout.VERTICAL; root.setBackgroundColor(cream); root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val top = LinearLayout(this); top.orientation = LinearLayout.HORIZONTAL; top.gravity = Gravity.CENTER_VERTICAL; top.setPadding(dp(16), dp(34), dp(16), dp(4))
-        if (right != null) top.addView(right, LinearLayout.LayoutParams(-2, -2))
-        else top.addView(label(if (tab == "mushaf") "المصحف" else "الكتب", 20f, true).apply { setTextColor(green) })
+        val tt = label(if (tab == "mushaf") "المصحف" else if (tab == "books") "الكتب" else "", 20f, true)
+        tt.setTextColor(green); top.addView(tt)
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        if (right != null) top.addView(right, LinearLayout.LayoutParams(-2, -2))
         val gear = TextView(this); gear.text = "⚙"; gear.textSize = 22f; gear.gravity = Gravity.CENTER; gear.setTextColor(green)
         gear.background = GradientDrawable().apply { setColor(Color.parseColor("#EBE3CD")); shape = GradientDrawable.OVAL }
-        gear.setOnClickListener { showSettings() }
+        gear.setOnClickListener { if (screen == "mushaf") leaveMushaf(); showSettings(tab) }
         top.addView(gear, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(top, LinearLayout.LayoutParams(-1, -2))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -287,98 +300,16 @@ class MainActivity : Activity() {
             val on = id == tab
             val v = TextView(this); v.text = ic + "\n" + t; v.gravity = Gravity.CENTER; v.textSize = 12f
             v.setTextColor(if (on) green else Color.parseColor("#888888")); if (on) v.setTypeface(v.typeface, android.graphics.Typeface.BOLD)
-            v.setOnClickListener { if (!on) try { when (id) { "home" -> showHome(); "mushaf" -> showMushaf(); else -> showBooks() } } catch (e: Throwable) { showError("خطأ في الشاشة", trace(e)) } }
+            v.setOnClickListener { if (!on) try { if (screen == "mushaf") leaveMushaf(); when (id) { "home" -> showHome(); "mushaf" -> showMushaf(); else -> showBooks() } } catch (e: Throwable) { showError("خطأ في الشاشة", trace(e)) } }
             nav.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
         }
         root.addView(nav, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
 
-    private fun showBooks() {
-        val (sv, col) = page(); col.setPadding(dp(20), dp(8), dp(20), dp(16))
-        val s = col
-            s.addView(label("الملفات من جهازك فقط، تُحفظ على الهاتف ولا تُرفع لأي مكان.", 12f).apply { setTextColor(Color.GRAY) })
-            s.addView(btn("+ إضافة كتاب (PDF / EPUB / TXT)", true) {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "application/epub+zip", "text/plain")), 13)
-            }, lp(8))
-            val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
-            fun drawBooks() {
-                box.removeAllViews()
-                val cur = Library.current(store)
-                for (b in Library.list(store)) {
-                    val c = card(); c.addView(label((if (cur?.id == b.id) "● " else "") + b.title, 15f, true))
-                    c.addView(label(b.type.uppercase() + " · صفحة " + b.cur + " من " + b.count, 12f).apply { setTextColor(Color.GRAY) })
-                    val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
-                    r.addView(btn("اجعله الحالي", false) { Library.setCurrent(store, b.id); drawBooks() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(3), 0) })
-                    val pe = numField("صفحة", b.cur.toString())
-                    r.addView(pe, LinearLayout.LayoutParams(dp(70), -2))
-                    r.addView(btn("حفظ", false) { val v = num(pe.text.toString()); if (v != null && v in 1..b.count) { Library.setPage(store, b.id, v); toast("تم الحفظ: صفحة $v"); drawBooks() } else toast("اكتب رقم من 1 إلى ${b.count}") })
-                    r.addView(btn("حذف", false) { Library.delete(this, store, b.id); drawBooks() }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), 0, 0, 0) })
-                    c.addView(r, lp(6)); box.addView(c, lp(8))
-                }
-                if (box.childCount == 0) box.addView(label("لا توجد كتب بعد", 14f))
-            }
-            drawBooks(); s.addView(box, lp(6)); booksBox = box; redrawBooks = { drawBooks() }
-            val bp = CheckBox(this); bp.text = "تجنّب وقت الصلاة مع صفحات الكتب"; bp.isChecked = store.booksPrayer
-            bp.setOnCheckedChangeListener { _, o -> store.booksPrayer = o }
-            s.addView(bp, lp(10))
-        shell("books", sv, null)
-    }
-
-    private fun showMushaf() {
-        val page = store.mushafPage.coerceIn(1, 604)
-        val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
-        val hd = label("صفحة $page" + Wird.surahName(page).let { if (it.isEmpty()) "" else "  ·  $it" }, 15f, true); hd.setTextColor(green); hd.gravity = Gravity.CENTER
-        box.addView(hd, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) })
-        fun go(p: Int) { store.mushafPage = p.coerceIn(1, 604); showMushaf() }
-        val gd = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
-                if (e1 == null || Math.abs(vx) < 800f || Math.abs(e2.x - e1.x) < Math.abs(e2.y - e1.y) * 1.5f) return false
-                go(if (e2.x > e1.x) page + 1 else page - 1); return true
-            }
-        })
-        val area = object : FrameLayout(this) { override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { gd.onTouchEvent(ev); return super.dispatchTouchEvent(ev) } }
-        area.background = GradientDrawable().apply { setColor(Color.parseColor("#FBF7EC")); cornerRadius = dp(18).toFloat() }
-        if (store.mushafText) area.addView(Verses.pageView(this, page).first, FrameLayout.LayoutParams(-1, -1))
-        else {
-            val img = ImageView(this); img.scaleType = ImageView.ScaleType.FIT_CENTER; img.setPadding(dp(6), dp(6), dp(6), dp(6))
-            try { assets.open(String.format(Locale.US, "pages/p%03d.webp", page)).use { android.graphics.BitmapFactory.decodeStream(it) }?.let { img.setImageBitmap(it) } } catch (_: Throwable) {}
-            area.addView(img, FrameLayout.LayoutParams(-1, -1))
-        }
-        box.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(dp(12), 0, dp(12), dp(6)) })
-        fun row(vararg v: View): LinearLayout { val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL; r.setPadding(dp(8), 0, dp(8), 0); for (x in v) r.addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }); return r }
-        val jump = btn("الانتقال", false) {
-            val lay = LinearLayout(this); lay.orientation = LinearLayout.VERTICAL; lay.setPadding(dp(20), dp(10), dp(20), dp(4)); lay.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            var dlg: android.app.AlertDialog? = null
-            val pf = numField("رقم الصفحة (١ إلى ٦٠٤)", ""); lay.addView(pf)
-            lay.addView(btn("اذهب للصفحة", false) { val v = num(pf.text.toString()); if (v != null && v in 1..604) { dlg?.dismiss(); go(v) } else toast("اكتب رقم من ١ إلى ٦٠٤") })
-            val sf = numField("رقم السورة (١ إلى ١١٤)", ""); lay.addView(sf, lp(8))
-            lay.addView(btn("اذهب للسورة", false) { val v = num(sf.text.toString()); val pg = if (v != null) Wird.surahPages(v) else null; if (pg != null) { dlg?.dismiss(); go(pg.first) } else toast("اكتب رقم سورة صحيح") })
-            if (store.markPage in 1..604) lay.addView(btn("الذهاب إلى علامتي (صفحة ${store.markPage})", true) { dlg?.dismiss(); go(store.markPage) }, lp(8))
-            dlg = android.app.AlertDialog.Builder(this).setTitle("الانتقال").setView(lay).setNegativeButton("إغلاق", null).show()
-        }
-        box.addView(row(btn("‹ السابقة", false) { go(page - 1) }, jump, btn("التالية ›", false) { go(page + 1) }))
-        val mark = btn(if (store.markPage == page) "🔖 علامتي ✓" else "🔖 علامتي", false) { store.markPage = page; toast("تم حفظ العلامة: صفحة $page"); showMushaf() }
-        val mode = btn(if (store.mushafText) "عرض: صورة" else "عرض: نص", false) { store.mushafText = !store.mushafText; showMushaf() }
-        if (store.mushafCount) {
-            val done = btn(if (store.mushCounted == page) "تم احتساب الصفحة ✓" else "أتممت الصفحة", true) {
-                if (store.mushCounted == page) toast("هذه الصفحة محسوبة")
-                else {
-                    store.ayatRead = store.ayatRead + Wird.ayatOnPage(this, page); store.pagesRead = store.pagesRead + 1
-                    if (page == 604) store.khatmas = store.khatmas + 1
-                    store.mushCounted = page; toast("تم احتساب الصفحة"); go(if (page < 604) page + 1 else 1)
-                }
-            }
-            box.addView(row(mode, mark, done))
-        } else box.addView(row(mode, mark))
-        box.setPadding(0, 0, 0, dp(4))
-        shell("mushaf", box, null)
-    }
-
     // ---------------- Settings ----------------
-    private var usageRedraw: (() -> Unit)? = null
-    private fun section(col: LinearLayout, title: String, open: Boolean, grp: MutableList<Triple<TextView, View, String>>? = null, build: (LinearLayout) -> Unit) {
+    internal var usageRedraw: (() -> Unit)? = null
+    internal fun section(col: LinearLayout, title: String, open: Boolean, grp: MutableList<Triple<TextView, View, String>>? = null, build: (LinearLayout) -> Unit) {
         val head = TextView(this); head.text = (if (open) "▾  " else "▸  ") + title; head.textSize = 17f; head.setTextColor(green)
         head.setTypeface(head.typeface, android.graphics.Typeface.BOLD); head.setPadding(dp(14), dp(12), dp(14), dp(12))
         head.background = GradientDrawable().apply { setColor(Color.parseColor("#EFE7CF")); cornerRadius = dp(12).toFloat() }
@@ -393,28 +324,67 @@ class MainActivity : Activity() {
         col.addView(head, lp(12)); col.addView(body, lp(2))
     }
 
-    private fun showSettings() {
-        screen = "settings"
+    internal fun showSettings(tab: String = "home") {
+        screen = "settings"; settingsTab = tab
+        presetRow = null; durField = null; pageField = null; pause = null
+        accountText = null; backupText = null; prayerText = null; perms = null
         val (sv, col) = page()
-        val title = label("⚙ الإعدادات", 26f, true); title.setTextColor(green); col.addView(title, lp(0))
-
+        val hdr = LinearLayout(this); hdr.orientation = LinearLayout.HORIZONTAL; hdr.gravity = Gravity.CENTER_VERTICAL
+        val back = TextView(this); back.text = "→"; back.textSize = 20f; back.gravity = Gravity.CENTER; back.setTextColor(green)
+        back.background = GradientDrawable().apply { setColor(Color.parseColor("#EBE3CD")); shape = GradientDrawable.OVAL }
+        back.setOnClickListener { when (tab) { "mushaf" -> showMushaf(); "books" -> showBooks(); else -> showHome() } }
+        hdr.addView(back, LinearLayout.LayoutParams(dp(38), dp(38)))
+        hdr.addView(View(this), LinearLayout.LayoutParams(dp(12), 1))
+        val title = label("إعدادات " + when (tab) { "mushaf" -> "المصحف"; "books" -> "الكتب"; else -> "الرئيسية" }, 24f, true)
+        title.setTextColor(green); hdr.addView(title)
+        col.addView(hdr, lp(0))
+        if (tab == "home") {
         section(col, "الورد", true) { s ->
+            val wgrp = mutableListOf<Triple<TextView, View, String>>()
+            section(s, "المدة", true, wgrp) { s2 ->
             presetRow = LinearLayout(this); presetRow!!.orientation = LinearLayout.HORIZONTAL
-            s.addView(label("المدة", 15f, true)); s.addView(presetRow, lp(4))
+            s2.addView(label("المدة", 15f, true)); s2.addView(presetRow, lp(4))
             val et = numField("مدة مخصصة بالدقائق", store.targetMin.toString()); durField = et
-            s.addView(textRow(et, "حفظ") {
+            s2.addView(textRow(et, "حفظ") {
                 val v = num(et.text.toString())
                 if (v != null && v > 0) { store.targetMin = v; et.setText(v.toString()); refresh(); toast("تم الحفظ: $v دقيقة") } else toast("اكتب عدد دقائق صحيح")
             }, lp(6))
-            s.addView(label("الصفحة", 15f, true), lp(12))
+            }
+            section(s, "الصفحة", false, wgrp) { s2 ->
+            s2.addView(label("الصفحة", 15f, true), lp(12))
             val pe = numField("ابدأ من صفحة (١ إلى ٦٠٤)", store.page.toString()); pageField = pe
-            s.addView(textRow(pe, "حفظ") {
+            s2.addView(textRow(pe, "حفظ") {
                 val v = num(pe.text.toString())
                 if (v != null && v in 1..604) { store.page = v; store.vidx = -1; pe.setText(v.toString()); refresh(); toast("تم الحفظ: صفحة $v") } else toast("اكتب رقم من 1 إلى 604")
             }, lp(6))
-            pause = CheckBox(this); pause!!.text = "إيقاف التنبيه لباقي اليوم"
-            s.addView(pause, lp(12))
-            s.addView(btn("جرّب النافذة الآن", false) { testOverlay() }, lp(8))
+                s2.addView(label("نفس الصفحة التي يفتحها المصحف والتنبيه.", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+            }
+            section(s, "تثبيت الصفحة", false, wgrp) { s2 ->
+                val st0 = label("", 12f).apply { setTextColor(Color.GRAY) }
+                fun drawP() { st0.text = if (store.pinActive()) "مثبّت الآن: من صفحة ${store.pinFrom} إلى ${store.pinTo}" + (if (store.pinUntil > 0) " حتى " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(store.pinUntil)) else " بلا نهاية") else "غير مفعّل: الورد يمشي على المصحف كله بالترتيب." }
+                s2.addView(label("تكرار صفحة أو سورة تختارها بدل المصحف كله، لمدة تحددها.", 13f), lp(2))
+                val sf = numField("رقم السورة (١ إلى ١١٤)", ""); val pf = numField("أو من صفحة", ""); val pt = numField("إلى صفحة", "")
+                s2.addView(sf, lp(6))
+                val prw = LinearLayout(this); prw.orientation = LinearLayout.HORIZONTAL
+                prw.addView(pf, LinearLayout.LayoutParams(0, -2, 1f)); prw.addView(pt, LinearLayout.LayoutParams(0, -2, 1f)); s2.addView(prw, lp(4))
+                var days = 7
+                val dr = LinearLayout(this); dr.orientation = LinearLayout.HORIZONTAL
+                fun drawD() { dr.removeAllViews(); for ((tt, d) in listOf("يوم" to 1, "٧ أيام" to 7, "٣٠ يومًا" to 30, "بلا حد" to 0)) dr.addView(btn(tt, days == d) { days = d; drawD() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+                drawD(); s2.addView(label("المدة", 15f, true), lp(8)); s2.addView(dr, lp(4))
+                s2.addView(btn("تثبيت", true) {
+                    val sn = num(sf.text.toString())
+                    var a: Int? = null; var b: Int? = null
+                    if (sn != null) { Wird.surahPages(sn)?.let { a = it.first; b = it.second } }
+                    else { a = num(pf.text.toString()); b = num(pt.text.toString()) ?: a }
+                    val x = a; val y = b
+                    if (x != null && y != null && x in 1..604 && y in x..604) {
+                        store.pinFrom = x; store.pinTo = y; store.pinUntil = if (days == 0) 0L else System.currentTimeMillis() + days * 86400000L
+                        store.page = x; store.vidx = -1; drawP(); refresh(); toast("تم التثبيت")
+                    } else toast("اكتب رقم سورة صحيح أو صفحات صحيحة")
+                }, lp(6))
+                s2.addView(btn("إلغاء التثبيت", false) { store.pinFrom = 0; store.pinTo = 0; store.pinUntil = 0L; drawP(); toast("تم الإلغاء") }, lp(6))
+                drawP(); s2.addView(st0, lp(4))
+            }
         }
 
         section(col, "ما الذي يظهر؟", false) { s ->
@@ -451,79 +421,61 @@ class MainActivity : Activity() {
             s.addView(label("نصف الشاشة: النافذة في النصف الأعلى فقط، والنصف الأسفل يبقى لتطبيقك (مثل يوتيوب). ملء الشاشة: تغطي الشاشة كلها.", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
         }
 
-        section(col, "تثبيت صفحة أو سورة", false) { s ->
-            val st0 = label("", 12f).apply { setTextColor(Color.GRAY) }
-            fun drawP() { st0.text = if (store.pinActive()) "مثبّت الآن: من صفحة ${store.pinFrom} إلى ${store.pinTo}" + (if (store.pinUntil > 0) " حتى " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(store.pinUntil)) else " بلا نهاية") else "غير مفعّل: الورد يمشي على المصحف كله بالترتيب." }
-            s.addView(label("تكرار صفحة أو سورة تختارها بدل المصحف كله، لمدة تحددها.", 13f), lp(2))
-            val sf = numField("رقم السورة (١ إلى ١١٤)", ""); val pf = numField("أو من صفحة", ""); val pt = numField("إلى صفحة", "")
-            s.addView(sf, lp(6))
-            val prw = LinearLayout(this); prw.orientation = LinearLayout.HORIZONTAL
-            prw.addView(pf, LinearLayout.LayoutParams(0, -2, 1f)); prw.addView(pt, LinearLayout.LayoutParams(0, -2, 1f)); s.addView(prw, lp(4))
-            var days = 7
-            val dr = LinearLayout(this); dr.orientation = LinearLayout.HORIZONTAL
-            fun drawD() { dr.removeAllViews(); for ((tt, d) in listOf("يوم" to 1, "٧ أيام" to 7, "٣٠ يومًا" to 30, "بلا حد" to 0)) dr.addView(btn(tt, days == d) { days = d; drawD() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
-            drawD(); s.addView(label("المدة", 15f, true), lp(8)); s.addView(dr, lp(4))
-            s.addView(btn("تثبيت", true) {
-                val sn = num(sf.text.toString())
-                var a: Int? = null; var b: Int? = null
-                if (sn != null) { Wird.surahPages(sn)?.let { a = it.first; b = it.second } }
-                else { a = num(pf.text.toString()); b = num(pt.text.toString()) ?: a }
-                val x = a; val y = b
-                if (x != null && y != null && x in 1..604 && y in x..604) {
-                    store.pinFrom = x; store.pinTo = y; store.pinUntil = if (days == 0) 0L else System.currentTimeMillis() + days * 86400000L
-                    store.page = x; store.vidx = -1; drawP(); refresh(); toast("تم التثبيت")
-                } else toast("اكتب رقم سورة صحيح أو صفحات صحيحة")
-            }, lp(6))
-            s.addView(btn("إلغاء التثبيت", false) { store.pinFrom = 0; store.pinTo = 0; store.pinUntil = 0L; drawP(); toast("تم الإلغاء") }, lp(6))
-            drawP(); s.addView(st0, lp(4))
-        }
-
-        val modeGrp = mutableListOf<Triple<TextView, View, String>>()
-        section(col, "التذكير الدوري", true, modeGrp) { s ->
-            val sw = Switch(this); sw.text = "تذكير دوري"; sw.textSize = 16f; sw.isChecked = store.periodic
-            val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
-            val note = label("", 12f).apply { setTextColor(Color.GRAY) }
-            fun drawP2() {
-                box.removeAllViews(); box.visibility = if (store.periodic) View.VISIBLE else View.GONE
-                if (!store.periodic) return
-                box.addView(label("كل كم دقيقة؟", 15f, true), lp(8))
-                val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
-                for ((tt, m) in listOf("كل ساعة" to 60, "كل ساعة ونصف" to 90)) r.addView(btn(tt, store.periodMin == m) { store.periodMin = m; store.periodReset(); drawP2(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-                box.addView(r, lp(4))
-                val pe2 = numField("أو عدد دقائق مخصص (٥ إلى ٦٠٠)", store.periodMin.toString())
-                box.addView(textRow(pe2, "حفظ") { val v = num(pe2.text.toString()); if (v != null && v in 5..600) { store.periodMin = v; store.periodReset(); drawP2(); toast("تم الحفظ: $v دقيقة") } else toast("اكتب رقمًا من ٥ إلى ٦٠٠") }, lp(4))
-                note.text = "تظهر النافذة كل ${store.periodMin} دقيقة بعد آخر ورد، سواء كنت تستخدم الهاتف أو لا. لو الشاشة مقفلة تظهر أول ما تفتحها."
-                box.addView(note, lp(4))
+        section(col, "التذكير", true) { s ->
+            val rgrp = mutableListOf<Triple<TextView, View, String>>()
+            section(s, "تذكير دوري", store.periodic, rgrp) { s2 ->
+                val sw = Switch(this); sw.text = "تذكير دوري"; sw.textSize = 16f; sw.isChecked = store.periodic
+                val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
+                val note = label("", 12f).apply { setTextColor(Color.GRAY) }
+                fun drawP2() {
+                    box.removeAllViews(); box.visibility = if (store.periodic) View.VISIBLE else View.GONE
+                    if (!store.periodic) return
+                    box.addView(label("كل كم دقيقة؟", 15f, true), lp(8))
+                    val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+                    for ((tt, m) in listOf("كل ساعة" to 60, "كل ساعة ونصف" to 90)) r.addView(btn(tt, store.periodMin == m) { store.periodMin = m; store.periodReset(); drawP2(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+                    box.addView(r, lp(4))
+                    val pe2 = numField("أو عدد دقائق مخصص (٥ إلى ٦٠٠)", store.periodMin.toString())
+                    box.addView(textRow(pe2, "حفظ") { val v = num(pe2.text.toString()); if (v != null && v in 5..600) { store.periodMin = v; store.periodReset(); drawP2(); toast("تم الحفظ: $v دقيقة") } else toast("اكتب رقمًا من ٥ إلى ٦٠٠") }, lp(4))
+                    note.text = "تظهر النافذة كل ${store.periodMin} دقيقة بعد آخر ورد، سواء كنت تستخدم الهاتف أو لا. لو الشاشة مقفلة تظهر أول ما تفتحها."
+                    box.addView(note, lp(4))
+                }
+                sw.setOnCheckedChangeListener { _, o -> store.periodic = o; if (o) store.periodReset(); drawP2(); Background.accrue(this, false) }
+                s2.addView(sw); drawP2(); s2.addView(box)
             }
-            sw.setOnCheckedChangeListener { _, o -> store.periodic = o; if (o) store.periodReset(); drawP2(); Background.accrue(this, false) }
-            s.addView(sw); drawP2(); s.addView(box)
-        }
-
-        section(col, "التذكير حسب استخدام الهاتف", false, modeGrp) { s ->
+            section(s, "تذكير حسب استخدام الهاتف", !store.periodic, rgrp) { s2 ->
             val sw = Switch(this); sw.text = "تذكير حسب استخدام الهاتف"; sw.textSize = 16f; sw.isChecked = store.usageOn
             val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
             fun drawU() {
                 box.removeAllViews(); box.visibility = if (store.usageOn) View.VISIBLE else View.GONE
                 if (!store.usageOn) return
                 if (Build.VERSION.SDK_INT >= 29) {
-                    if (Background.usageGranted(this)) box.addView(label("✓ العدّ الدقيق عبر النظام مفعّل (الوصول لبيانات الاستخدام)", 14f).apply { setTextColor(green) }, lp(6))
+                    if (Background.usageGranted(this)) box.addView(label("✓ العدّ الدقيق عبر النظام مفعّل.", 13f).apply { setTextColor(green) }, lp(2))
                     else {
-                        box.addView(label("للعدّ الدقيق يحتاج وَقفَة إذن «الوصول لبيانات الاستخدام». وَقفَة لا تقرأ إلا أوقات تشغيل الشاشة وقفلها، ولا ترى أي تطبيق تستخدمه. بدونه يستمر العدّ العادي.", 13f).apply { setTextColor(Color.GRAY) }, lp(6))
-                        box.addView(label("الخطوات: اضغط الزر ثم اختر وَقفَة وفعّل المفتاح. لو ظهر الخيار «محظور»: افتح معلومات التطبيق من إعدادات الهاتف، اضغط ⋮ ثم «السماح بالإعدادات المقيّدة»، وارجع للمحاولة.", 13f).apply { setTextColor(Color.GRAY) }, lp(4))
-                        box.addView(btn("تفعيل الوصول لبيانات الاستخدام", true) {
-                            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
-                        }, lp(6))
+                        val warn = label("⚠ الإذن غير مفعّل بعد، والعدّ حاليًا تقديري.", 13f, true)
+                        warn.setTextColor(Color.parseColor("#B3261E")); warn.setPadding(dp(10), dp(8), dp(10), dp(8))
+                        warn.background = GradientDrawable().apply { setColor(Color.parseColor("#FBE4E2")); cornerRadius = dp(10).toFloat() }
+                        box.addView(warn, lp(6))
+                        box.addView(label("خطوات التفعيل:", 14f, true), lp(8))
+                        box.addView(label("١) اضغط الزر تحت.", 13f), lp(2))
+                        box.addView(label("٢) اختر «وَقفَة» من القائمة.", 13f), lp(2))
+                        box.addView(label("٣) فعّل «السماح بالوصول لبيانات الاستخدام».", 13f), lp(2))
+                        box.addView(label("٤) ارجع للتطبيق. لو ظهر الخيار «محظور» فذلك من إعدادات الجهاز.", 12f).apply { setTextColor(Color.GRAY) }, lp(2))
+                        box.addView(btn("افتح شاشة الإذن الآن", true) {
+                            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) }
+                            catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
+                        }, lp(8))
                     }
                 }
                 box.addView(label("ذكّرني بعد كم دقيقة استخدام؟", 15f, true), lp(10))
                 val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
                 for (m in listOf(10, 15, 30, 45, 60)) r.addView(btn("$m", store.targetMin == m) { store.targetMin = m; drawU(); refresh(); toast("تم الحفظ: $m دقيقة") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
                 box.addView(r, lp(4))
-                box.addView(label("الحالي: ${store.targetMin} دقيقة. مدة مخصصة من قسم «الورد».", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+                box.addView(label("الحالي: ${store.targetMin} دقيقة. مدة مخصصة من قسم «الورد».", 12f).apply { setTextColor(Color.GRAY) }, lp(2))
             }
             usageRedraw = { drawU() }
             sw.setOnCheckedChangeListener { _, o -> store.usageOn = o; drawU(); Background.accrue(this, false) }
-            s.addView(sw); drawU(); s.addView(box)
+            s2.addView(sw); drawU(); s2.addView(box)
+            }
         }
 
         section(col, "التنبيه الذكي", false) { s ->
@@ -547,16 +499,6 @@ class MainActivity : Activity() {
                 val f = num(qf.text.toString()); val t = num(qt.text.toString())
                 if (f != null && t != null && f in 0..23 && t in 0..23) { store.quietFrom = f * 60; store.quietTo = t * 60; qf.setText(f.toString()); qt.setText(t.toString()); toast("تم الحفظ") } else toast("اكتب ساعات من 0 إلى 23")
             }, lp(6))
-        }
-
-        section(col, "المصحف", false) { s ->
-            val cc = CheckBox(this); cc.text = "احسب قراءتي في تبويب المصحف"; cc.isChecked = store.mushafCount
-            cc.setOnCheckedChangeListener { _, o -> store.mushafCount = o }; s.addView(cc)
-            s.addView(label("مطفأ افتراضيًا. لو شغّلته يظهر زر «أتممت الصفحة» في المصحف، ولا يُحسب شيء إلا بضغطه (ختمات وصفحات وآيات فقط).", 12f).apply { setTextColor(Color.GRAY) }, lp(2))
-            s.addView(label("شكل العرض في المصحف", 15f, true), lp(10))
-            val mr = LinearLayout(this); mr.orientation = LinearLayout.HORIZONTAL
-            fun drawMM() { mr.removeAllViews(); for ((tt, tx) in listOf("نص الآيات" to true, "صورة المصحف" to false)) mr.addView(btn(tt, store.mushafText == tx) { store.mushafText = tx; drawMM(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
-            drawMM(); s.addView(mr, lp(4))
         }
 
         section(col, "أوقات الصلاة", false) { s ->
@@ -620,6 +562,104 @@ class MainActivity : Activity() {
             c2.gravity = Gravity.CENTER; c2.setTextColor(Color.GRAY); s.addView(c2, lp(6))
             val c3 = label("الخط: Amiri Quran، رخصة SIL Open Font License 1.1 (الملف مرفق داخل التطبيق).", 11f)
             c3.gravity = Gravity.CENTER; c3.setTextColor(Color.GRAY); s.addView(c3, lp(6))
+        }
+        }
+        if (tab == "mushaf") {
+        section(col, "المصحف", true) { s ->
+            val cc = CheckBox(this); cc.text = "احسب قراءتي في تبويب المصحف"; cc.isChecked = store.mushafCount
+            cc.setOnCheckedChangeListener { _, o -> store.mushafCount = o }; s.addView(cc)
+            s.addView(label("مطفأ افتراضيًا. لو شغّلته يظهر زر «أتممت الصفحة» في المصحف، ولا يُحسب شيء إلا بضغطه (ختمات وصفحات وآيات فقط).", 12f).apply { setTextColor(Color.GRAY) }, lp(2))
+            s.addView(label("شكل العرض في المصحف", 15f, true), lp(10))
+            val mr = LinearLayout(this); mr.orientation = LinearLayout.HORIZONTAL
+            fun drawMM() { mr.removeAllViews(); for ((tt, tx) in listOf("نص الآيات" to true, "صورة المصحف" to false)) mr.addView(btn(tt, store.mushafText == tx) { store.mushafText = tx; drawMM(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+            drawMM(); s.addView(mr, lp(4))
+            s.addView(label("حجم الخط في وضع النص", 15f, true), lp(12))
+            val szl = label("", 15f, true); szl.setTextColor(green)
+            val sb2 = SeekBar(this); sb2.max = 24; sb2.progress = (store.mushafFont - 16).coerceIn(0, 24)
+            fun showSz() { szl.text = store.mushafFont.toString() }
+            sb2.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, pr: Int, fromUser: Boolean) { store.mushafFont = 16 + pr; showSz() }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+            showSz()
+            val szr = LinearLayout(this); szr.orientation = LinearLayout.HORIZONTAL; szr.gravity = Gravity.CENTER_VERTICAL
+            szr.addView(sb2, LinearLayout.LayoutParams(0, -2, 1f)); szr.addView(szl, LinearLayout.LayoutParams(dp(44), -2))
+            s.addView(szr, lp(4))
+            s.addView(label("من ١٦ إلى ٤٠، ويظهر الرقم بجانب الشريط. يخص تبويب المصحف فقط.", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+            s.addView(label("نمط القراءة", 15f, true), lp(12))
+            val thr = LinearLayout(this); thr.orientation = LinearLayout.HORIZONTAL
+            fun drawTh() { thr.removeAllViews(); for ((tt, v2) in listOf("فاتح" to 0, "دافئ" to 1, "ليلي" to 2)) thr.addView(btn(tt, store.mushafTheme == v2) { store.mushafTheme = v2; drawTh() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) }) }
+            drawTh(); s.addView(thr, lp(4))
+            s.addView(label("في وضع الصور يُعتم على الصفحة نفسها ليلًا.", 12f).apply { setTextColor(Color.GRAY) }, lp(2))
+
+            s.addView(label("تباعد الأسطر", 15f, true), lp(12))
+            val spv = label("", 14f, true); spv.setTextColor(green)
+            val spb = SeekBar(this); spb.max = 16; spb.progress = (store.mushafSpacing - 10).coerceIn(0, 16)
+            fun showSp() { spv.text = String.format(Locale.US, "%.1f", store.mushafSpacing / 10f) }
+            spb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, pr: Int, fromUser: Boolean) { store.mushafSpacing = 10 + pr; showSp() }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+            showSp()
+            val spr = LinearLayout(this); spr.orientation = LinearLayout.HORIZONTAL; spr.gravity = Gravity.CENTER_VERTICAL
+            spr.addView(spb, LinearLayout.LayoutParams(0, -2, 1f)); spr.addView(spv, LinearLayout.LayoutParams(dp(44), -2))
+            s.addView(spr, lp(4))
+
+            val mko = CheckBox(this); mko.text = "إبقاء الشاشة مضاءة أثناء القراءة"; mko.isChecked = store.mushafKeepOn
+            mko.setOnCheckedChangeListener { _, o -> store.mushafKeepOn = o }; s.addView(mko, lp(10))
+        }
+
+            val note = label("«علامتي» تُحفظ داخل تبويب المصحف، وصفحة المصحف منفصلة عن صفحة الورد في الرئيسية.", 12f)
+            note.setTextColor(Color.parseColor("#555555")); note.setPadding(dp(14), dp(10), dp(14), dp(10))
+            note.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(12).toFloat() }
+            col.addView(note, lp(10))
+        }
+        if (tab == "books") {
+            section(col, "الكتب", true) { s ->
+                s.addView(label("نمط القراءة", 15f, true), lp(2))
+                val thr = LinearLayout(this); thr.orientation = LinearLayout.HORIZONTAL
+                fun drawTh() { thr.removeAllViews(); for ((tt, v2) in listOf("فاتح" to 0, "دافئ" to 1, "ليلي" to 2)) thr.addView(btn(tt, store.booksTheme == v2) { store.booksTheme = v2; drawTh() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) }) }
+                drawTh(); s.addView(thr, lp(4))
+
+                s.addView(label("حجم الخط", 15f, true), lp(12))
+                val fv = label("", 14f, true); fv.setTextColor(green)
+                val fb = SeekBar(this); fb.max = 24; fb.progress = (store.booksFont - 16).coerceIn(0, 24)
+                fun showF() { fv.text = store.booksFont.toString() }
+                fb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, pr: Int, fromUser: Boolean) { store.booksFont = 16 + pr; showF() }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+                showF()
+                val fr = LinearLayout(this); fr.orientation = LinearLayout.HORIZONTAL; fr.gravity = Gravity.CENTER_VERTICAL
+                fr.addView(fb, LinearLayout.LayoutParams(0, -2, 1f)); fr.addView(fv, LinearLayout.LayoutParams(dp(44), -2))
+                s.addView(fr, lp(4))
+
+                s.addView(label("تباعد الأسطر", 15f, true), lp(12))
+                val spv = label("", 14f, true); spv.setTextColor(green)
+                val spb = SeekBar(this); spb.max = 16; spb.progress = (store.booksSpacing - 10).coerceIn(0, 16)
+                fun showSp() { spv.text = String.format(Locale.US, "%.1f", store.booksSpacing / 10f) }
+                spb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, pr: Int, fromUser: Boolean) { store.booksSpacing = 10 + pr; showSp() }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+                showSp()
+                val spr = LinearLayout(this); spr.orientation = LinearLayout.HORIZONTAL; spr.gravity = Gravity.CENTER_VERTICAL
+                spr.addView(spb, LinearLayout.LayoutParams(0, -2, 1f)); spr.addView(spv, LinearLayout.LayoutParams(dp(44), -2))
+                s.addView(spr, lp(4))
+
+                val ko = CheckBox(this); ko.text = "إبقاء الشاشة مضاءة أثناء القراءة"; ko.isChecked = store.booksKeepOn
+                ko.setOnCheckedChangeListener { _, o -> store.booksKeepOn = o }; s.addView(ko, lp(12))
+
+                val bp = CheckBox(this); bp.text = "تجنّب وقت الصلاة مع صفحات الكتب"; bp.isChecked = store.booksPrayer
+                bp.setOnCheckedChangeListener { _, o -> store.booksPrayer = o }; s.addView(bp, lp(12))
+                s.addView(label("مطفأ افتراضيًا. المواقيت تُضبط من إعدادات الرئيسية فقط (" + store.city + " · " + store.pBefore + " دقيقة قبل و" + store.pAfter + " بعد).", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+
+                s.addView(label("الكتب لا تدخل في الختمات ولا في إحصائيات المصحف، وملفاتها تبقى على هاتفك. إضافة كتاب من تبويب الكتب بزر +.", 12f).apply { setTextColor(Color.GRAY) }, lp(10))
+            }
         }
         setContentView(sv); permSig = ""; refresh()
     }
@@ -868,11 +908,19 @@ class MainActivity : Activity() {
         try { if (screen == "home") showHome() } catch (e: Throwable) { showError("خطأ في الشاشة الرئيسية", trace(e)); return }
         h.post(ticker)
     }
-    override fun onPause() { h.removeCallbacks(ticker); super.onPause() }
+    override fun onPause() {
+        h.removeCallbacks(ticker)
+        if (screen == "mushaf") { store.page = store.mushafView.coerceIn(1, 604); store.vidx = -1 }
+        super.onPause()
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (screen == "settings" || screen == "mushaf" || screen == "books") { showHome(); return }
+        if (screen == "settings") { when (settingsTab) { "mushaf" -> showMushaf(); "books" -> showBooks(); else -> showHome() }; return }
+        if (screen == "mushaf") { leaveMushaf(); showHome(); return }
+        if (screen == "marks") { showMushaf(); return }
+        if (screen == "reader") { showBooks(); return }
+        if (screen == "books") { showHome(); return }
         if (screen == "onboarding") { finishOnboarding(); return }
         val now = System.currentTimeMillis()
         if (now - backAt < 2000) finish() else { backAt = now; toast("اضغط مرة أخرى للخروج") }

@@ -14,20 +14,20 @@ import java.io.File
 import java.util.zip.ZipFile
 
 object Library {
-    class Book(val id: String, val title: String, val type: String, var count: Int, var cur: Int)
+    class Book(val id: String, val title: String, val type: String, var count: Int, var cur: Int, var coll: String = "", var done: Boolean = false)
 
     private const val PAGE_CHARS = 900
 
     fun list(st: Store): List<Book> = try {
         val a = JSONArray(st.booksJson)
-        (0 until a.length()).map { val o = a.getJSONObject(it); Book(o.getString("id"), o.getString("title"), o.getString("type"), o.getInt("count"), o.getInt("cur")) }
+        (0 until a.length()).map { val o = a.getJSONObject(it); Book(o.getString("id"), o.getString("title"), o.getString("type"), o.getInt("count"), o.getInt("cur"), o.optString("coll", ""), o.optBoolean("done", false)) }
     } catch (_: Throwable) { emptyList() }
 
     private fun save(st: Store, l: List<Book>) {
         // a corrupt list reads as empty; never let that overwrite the stored data
         if (l.isEmpty() && st.booksJson.isNotBlank()) { try { JSONArray(st.booksJson) } catch (_: Throwable) { return } }
         val a = JSONArray()
-        for (b in l) a.put(JSONObject().put("id", b.id).put("title", b.title).put("type", b.type).put("count", b.count).put("cur", b.cur))
+        for (b in l) a.put(JSONObject().put("id", b.id).put("title", b.title).put("type", b.type).put("count", b.count).put("cur", b.cur).put("coll", b.coll).put("done", b.done))
         st.booksJson = a.toString()
     }
 
@@ -41,6 +41,12 @@ object Library {
     }
 
     fun setCurrent(st: Store, id: String) { st.curBook = id }
+
+    fun setColl(st: Store, id: String, coll: String) { val l = list(st); l.firstOrNull { it.id == id }?.coll = coll; save(st, l) }
+
+    fun setDone(st: Store, id: String, done: Boolean) { val l = list(st); l.firstOrNull { it.id == id }?.done = done; save(st, l) }
+
+    fun isFinished(b: Book): Boolean = b.done || b.count <= 0 || b.cur >= b.count
 
     fun setPage(st: Store, id: String, page: Int) {
         val l = list(st); l.firstOrNull { it.id == id }?.let { it.cur = page.coerceIn(1, it.count.coerceAtLeast(1)) }; save(st, l)
