@@ -13,16 +13,16 @@ object Wird {
     fun shownToday(st: Store): Int = if (st.shownDay == today()) st.shownCount else 0
     fun markShown(st: Store) { val t = today(); if (st.shownDay != t) { st.shownDay = t; st.shownCount = 0 }; st.shownCount = st.shownCount + 1 }
 
-    fun laterAcc(st: Store): Long = (st.targetMin - st.snoozeMin) * 60000L
+    fun laterAcc(st: Store): Long = (st.goalMin - st.snoozeMin) * 60000L
 
     fun applyDone(st: Store, book: Library.Book?, page: Int) {
         st.recordDone(st.accMs)
-        if (book != null) { Library.advance(st, book.id); st.bookPages = st.bookPages + 1 } else if (st.qmode == "verses") Verses.advance(st) else { st.page = page + 1; st.vidx = -1 }
+        if (book != null) { Library.advance(st, book.id); st.bookPages = st.bookPages + 1 } else if (st.qmode == "verses") { Verses.advance(st); if (st.pinActive() && st.page !in st.pinFrom..st.pinTo) { st.page = st.pinFrom; st.vidx = Verses.startOf(st.appCtx, st.pinFrom) } } else { st.page = if (st.pinActive() && page + 1 > st.pinTo) st.pinFrom else page + 1; st.vidx = -1 }
         if (st.mode == "alt" && Library.current(st) != null) st.altTurn = 1 - st.altTurn
-        st.accMs = 0L
+        st.accMs = 0L; if (st.periodic) st.periodReset()
     }
 
-    fun applyLater(st: Store) { st.laterCount = st.laterCount + 1; st.accMs = laterAcc(st) }
+    fun applyLater(st: Store) { st.laterCount = st.laterCount + 1; st.accMs = laterAcc(st); if (st.periodic) st.periodReset(st.snoozeMin * 60000L) }
 
     /** reason text when a popup should wait, or null */
     fun smartHold(c: Context, st: Store): String? {
@@ -42,6 +42,12 @@ object Wird {
             } catch (_: Throwable) {}
         }
         return null
+    }
+
+    /** first and last page of a surah (1..114) */
+    fun surahPages(n: Int): Pair<Int, Int>? {
+        if (n < 1 || n > START.size) return null
+        return Pair(START[n - 1], if (n < START.size) (START[n] - 1).coerceAtLeast(START[n - 1]) else 604)
     }
 
     fun surah(n: Int): String = SURAH.getOrElse(n - 1) { "" }

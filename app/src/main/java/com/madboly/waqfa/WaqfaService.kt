@@ -56,7 +56,7 @@ class WaqfaService : Service() {
             val smart = Wird.smartHold(this@WaqfaService, store)
             val call = inCall()
             val canDraw = Settings.canDrawOverlays(this@WaqfaService)
-            val ready = store.accMs >= store.targetMin * 60000L
+            val ready = (store.usageOn && store.accMs >= store.targetMin * 60000L) || (store.periodic && System.currentTimeMillis() >= store.perDueAt())
             store.why = when {
                 !active -> "الشاشة مقفلة، العدّاد واقف"
                 overlay != null || bubble != null -> "النافذة ظاهرة الآن"

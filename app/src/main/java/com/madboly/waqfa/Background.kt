@@ -31,7 +31,7 @@ object Background {
     private const val CAP = 60 * 60 * 1000L
 
     /** Credits screen-on time since the last sample and re-arms the due alarm. Safe to call from anywhere, any time. */
-    const val USAGE_ENABLED = false
+    const val USAGE_ENABLED = true
     fun usageGranted(c: Context): Boolean = try {
         if (!USAGE_ENABLED || android.os.Build.VERSION.SDK_INT < 29) false else {
             val ao = c.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
@@ -113,14 +113,16 @@ object Background {
 
     private fun scheduleDue(c: Context, st: Store, act: Boolean) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!act || st.overlayUp) {
+        if (st.overlayUp || (!(st.usageOn && act) && !st.periodic)) {
             am.cancel(duePi(c))
             val w = if (st.overlayUp) "window is up" else "screen off or locked"
             if (w != lastCancelWhy) { lastCancelWhy = w; lastDue = 0L; Log.i(c, "due alarm cancelled: $w") }
             return
         }
         lastCancelWhy = ""
-        val rem = st.targetMin * 60000L - st.accMs
+        var rem = Long.MAX_VALUE
+        if (st.usageOn && act) rem = st.targetMin * 60000L - st.accMs
+        if (st.periodic) rem = minOf(rem, st.perDueAt() - System.currentTimeMillis())
         val at = System.currentTimeMillis() + (if (rem <= 0) 60000L else rem + 500L)
         if (lastDue != 0L && Math.abs(at - lastDue) <= 5000L) return
         var how = "exact"
@@ -172,7 +174,7 @@ class MaintenanceJob : JobService() {
 class DueReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         Background.accrue(c, false)
-        Log.i(c, "due alarm fired, acc=${Store(c).accMs / 1000}s of ${Store(c).targetMin * 60}s")
+        Log.i(c, "due alarm fired, acc=${Store(c).accMs / 1000}s of ${Store(c).goalMin * 60}s")
         Background.startService(c)
     }
 }

@@ -218,6 +218,7 @@ class MainActivity : Activity() {
     }
 
     // ---------------- Settings ----------------
+    private var usageRedraw: (() -> Unit)? = null
     private fun section(col: LinearLayout, title: String, open: Boolean, build: (LinearLayout) -> Unit) {
         val head = TextView(this); head.text = (if (open) "▾  " else "▸  ") + title; head.textSize = 17f; head.setTextColor(green)
         head.setTypeface(head.typeface, android.graphics.Typeface.BOLD); head.setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -277,6 +278,80 @@ class MainActivity : Activity() {
             val ve = numField("مثلًا ٥", store.vcount.toString())
             s.addView(textRow(ve, "حفظ") { val v = num(ve.text.toString()); if (v != null && v in 1..50) { store.vcount = v; ve.setText(v.toString()); toast("تم الحفظ: $v") } else toast("اكتب رقم من 1 إلى 50") }, lp(4))
             s.addView(label("وضع الآيات يعرض نصًا بخط أميري قرآن بدل صورة المصحف، وتتقدّم الآيات بعد كل «قرأت وردي».", 12f).apply { setTextColor(Color.GRAY) }, lp(6))
+        }
+
+        section(col, "تثبيت صفحة أو سورة", false) { s ->
+            val st0 = label("", 12f).apply { setTextColor(Color.GRAY) }
+            fun drawP() { st0.text = if (store.pinActive()) "مثبّت الآن: من صفحة ${store.pinFrom} إلى ${store.pinTo}" + (if (store.pinUntil > 0) " حتى " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(store.pinUntil)) else " بلا نهاية") else "غير مفعّل: الورد يمشي على المصحف كله بالترتيب." }
+            s.addView(label("تكرار صفحة أو سورة تختارها بدل المصحف كله، لمدة تحددها.", 13f), lp(2))
+            val sf = numField("رقم السورة (١ إلى ١١٤)", ""); val pf = numField("أو من صفحة", ""); val pt = numField("إلى صفحة", "")
+            s.addView(sf, lp(6))
+            val prw = LinearLayout(this); prw.orientation = LinearLayout.HORIZONTAL
+            prw.addView(pf, LinearLayout.LayoutParams(0, -2, 1f)); prw.addView(pt, LinearLayout.LayoutParams(0, -2, 1f)); s.addView(prw, lp(4))
+            var days = 7
+            val dr = LinearLayout(this); dr.orientation = LinearLayout.HORIZONTAL
+            fun drawD() { dr.removeAllViews(); for ((tt, d) in listOf("يوم" to 1, "٧ أيام" to 7, "٣٠ يومًا" to 30, "بلا حد" to 0)) dr.addView(btn(tt, days == d) { days = d; drawD() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+            drawD(); s.addView(label("المدة", 15f, true), lp(8)); s.addView(dr, lp(4))
+            s.addView(btn("تثبيت", true) {
+                val sn = num(sf.text.toString())
+                var a: Int? = null; var b: Int? = null
+                if (sn != null) { Wird.surahPages(sn)?.let { a = it.first; b = it.second } }
+                else { a = num(pf.text.toString()); b = num(pt.text.toString()) ?: a }
+                val x = a; val y = b
+                if (x != null && y != null && x in 1..604 && y in x..604) {
+                    store.pinFrom = x; store.pinTo = y; store.pinUntil = if (days == 0) 0L else System.currentTimeMillis() + days * 86400000L
+                    store.page = x; store.vidx = -1; drawP(); refresh(); toast("تم التثبيت")
+                } else toast("اكتب رقم سورة صحيح أو صفحات صحيحة")
+            }, lp(6))
+            s.addView(btn("إلغاء التثبيت", false) { store.pinFrom = 0; store.pinTo = 0; store.pinUntil = 0L; drawP(); toast("تم الإلغاء") }, lp(6))
+            drawP(); s.addView(st0, lp(4))
+        }
+
+        section(col, "التذكير الدوري", true) { s ->
+            val sw = Switch(this); sw.text = "تذكير دوري"; sw.textSize = 16f; sw.isChecked = store.periodic
+            val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
+            val note = label("", 12f).apply { setTextColor(Color.GRAY) }
+            fun drawP2() {
+                box.removeAllViews(); box.visibility = if (store.periodic) View.VISIBLE else View.GONE
+                if (!store.periodic) return
+                box.addView(label("كل كم دقيقة؟", 15f, true), lp(8))
+                val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+                for ((tt, m) in listOf("كل ساعة" to 60, "كل ساعة ونصف" to 90)) r.addView(btn(tt, store.periodMin == m) { store.periodMin = m; store.periodReset(); drawP2(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+                box.addView(r, lp(4))
+                val pe2 = numField("أو عدد دقائق مخصص (٥ إلى ٦٠٠)", store.periodMin.toString())
+                box.addView(textRow(pe2, "حفظ") { val v = num(pe2.text.toString()); if (v != null && v in 5..600) { store.periodMin = v; store.periodReset(); drawP2(); toast("تم الحفظ: $v دقيقة") } else toast("اكتب رقمًا من ٥ إلى ٦٠٠") }, lp(4))
+                note.text = "تظهر النافذة كل ${store.periodMin} دقيقة بعد آخر ورد، سواء كنت تستخدم الهاتف أو لا. لو الشاشة مقفلة تظهر أول ما تفتحها."
+                box.addView(note, lp(4))
+            }
+            sw.setOnCheckedChangeListener { _, o -> store.periodic = o; if (o) store.periodReset(); drawP2(); Background.accrue(this, false) }
+            s.addView(sw); drawP2(); s.addView(box)
+        }
+
+        section(col, "التذكير حسب استخدام الهاتف", true) { s ->
+            val sw = Switch(this); sw.text = "تذكير حسب استخدام الهاتف"; sw.textSize = 16f; sw.isChecked = store.usageOn
+            val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
+            fun drawU() {
+                box.removeAllViews(); box.visibility = if (store.usageOn) View.VISIBLE else View.GONE
+                if (!store.usageOn) return
+                if (Build.VERSION.SDK_INT >= 29) {
+                    if (Background.usageGranted(this)) box.addView(label("✓ العدّ الدقيق عبر النظام مفعّل (الوصول لبيانات الاستخدام)", 14f).apply { setTextColor(green) }, lp(6))
+                    else {
+                        box.addView(label("للعدّ الدقيق يحتاج وَقفَة إذن «الوصول لبيانات الاستخدام». وَقفَة لا تقرأ إلا أوقات تشغيل الشاشة وقفلها، ولا ترى أي تطبيق تستخدمه. بدونه يستمر العدّ العادي.", 13f).apply { setTextColor(Color.GRAY) }, lp(6))
+                        box.addView(label("الخطوات: اضغط الزر ثم اختر وَقفَة وفعّل المفتاح. لو ظهر الخيار «محظور»: افتح معلومات التطبيق من إعدادات الهاتف، اضغط ⋮ ثم «السماح بالإعدادات المقيّدة»، وارجع للمحاولة.", 13f).apply { setTextColor(Color.GRAY) }, lp(4))
+                        box.addView(btn("تفعيل الوصول لبيانات الاستخدام", true) {
+                            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
+                        }, lp(6))
+                    }
+                }
+                box.addView(label("ذكّرني بعد كم دقيقة استخدام؟", 15f, true), lp(10))
+                val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+                for (m in listOf(10, 15, 30, 45, 60)) r.addView(btn("$m", store.targetMin == m) { store.targetMin = m; drawU(); refresh(); toast("تم الحفظ: $m دقيقة") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+                box.addView(r, lp(4))
+                box.addView(label("الحالي: ${store.targetMin} دقيقة. مدة مخصصة من قسم «الورد».", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+            }
+            usageRedraw = { drawU() }
+            sw.setOnCheckedChangeListener { _, o -> store.usageOn = o; drawU(); Background.accrue(this, false) }
+            s.addView(sw); drawU(); s.addView(box)
         }
 
         section(col, "التنبيه الذكي", false) { s ->
@@ -541,6 +616,7 @@ class MainActivity : Activity() {
                 pr.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
             }
         }
+        usageRedraw?.invoke()
         durField?.let { f -> if (!f.hasFocus()) { val t = store.targetMin.toString(); if (f.text.toString() != t) f.setText(t) } }
         pageField?.let { f -> if (!f.hasFocus()) { val t = store.page.toString(); if (f.text.toString() != t) f.setText(t) } }
         pause?.let { p -> p.setOnCheckedChangeListener(null); p.isChecked = store.pausedToday(); p.setOnCheckedChangeListener { _, o -> store.setPausedToday(o) } }
@@ -553,7 +629,7 @@ class MainActivity : Activity() {
             if (Settings.canDrawOverlays(this)) okRow("الظهور فوق التطبيقات: مسموح") else permRow("السماح بالظهور فوق التطبيقات (مطلوب)") {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
-            if (Background.USAGE_ENABLED && Build.VERSION.SDK_INT >= 29) {
+            if (false) {
                 if (Background.usageGranted(this)) okRow("العدّ الدقيق عبر النظام (بيانات الاستخدام): مفعّل") else {
                     perms?.addView(label("لو فعّلت «الوصول لبيانات الاستخدام» لوَقفَة، النظام نفسه يحسب وقت فتح الشاشة، فيكون العدّ دقيقًا حتى لو أوقف الهاتف الخدمة في الخلفية. وَقفَة لا تقرأ إلا أوقات تشغيل الشاشة وقفلها، ولا ترى أي تطبيق تستخدمه.\nلو ظهر أن الخيار «محظور» أو غير متاح: افتح معلومات التطبيق من إعدادات الهاتف، اضغط ⋮ ثم «السماح بالإعدادات المقيّدة»، وارجع للمحاولة.", 13f).apply { setTextColor(Color.GRAY) }, lp(8))
                     permRow("تفعيل العدّ الدقيق (الوصول لبيانات الاستخدام)") {

@@ -28,6 +28,19 @@ class Store(ctx: Context) {
     var lastTick: Long get() = l("last_tick"); set(v) = pl("last_tick", v)
     var lastErr: String get() = s("last_err"); set(v) = ps("last_err", v)
     var why: String get() = s("why"); set(v) = ps("why", v)
+    var periodic: Boolean get() = b("periodic", false); set(v) = pb("periodic", v)
+    var periodMin: Int get() = i("period_min", 60); set(v) = pi("period_min", v.coerceIn(5, 600))
+    /** minutes until the next window: the hourly-style period, or the screen-time target */
+    val goalMin: Int get() = targetMin
+    var usageOn: Boolean get() = b("usage_on", true); set(v) = pb("usage_on", v)
+    var perDue: Long get() = l("per_due"); set(v) = pl("per_due", v)
+    fun perDueAt(): Long { if (perDue <= 0L) perDue = System.currentTimeMillis() + periodMin * 60000L; return perDue }
+    fun periodReset(ms: Long = periodMin * 60000L) { perDue = System.currentTimeMillis() + ms }
+    var pinFrom: Int get() = i("pin_from", 0); set(v) = pi("pin_from", v)
+    var pinTo: Int get() = i("pin_to", 0); set(v) = pi("pin_to", v)
+    var pinUntil: Long get() = l("pin_until"); set(v) = pl("pin_until", v)
+    /** true while a pinned page or surah is repeating instead of the whole Quran */
+    fun pinActive(): Boolean = pinFrom in 1..604 && pinTo >= pinFrom && (pinUntil == 0L || System.currentTimeMillis() < pinUntil)
     var wallMode: Boolean get() = b("wall_mode", false); set(v) = pb("wall_mode", v)
     var qmode: String get() = s("qmode", "page"); set(v) = ps("qmode", v)
     var vcount: Int get() = i("vcount", 5); set(v) = pi("vcount", v.coerceIn(1, 50))
@@ -119,13 +132,17 @@ class Store(ctx: Context) {
         o.put("days", daysCsv); o.put("total", totalPages); o.put("later", laterCount); o.put("sum_ms", sumMs); o.put("done_cnt", doneCount)
         o.put("city", city); o.put("country", country); o.put("p_before", pBefore); o.put("p_after", pAfter); o.put("prayer_on", prayerOn)
         o.put("auto_backup", autoBackup); o.put("mode", mode); o.put("max_day", maxPerDay); o.put("quiet_on", quietOn); o.put("quiet_from", quietFrom); o.put("quiet_to", quietTo); o.put("smart_video", smartVideo); o.put("books_prayer", booksPrayer)
-        o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
+        o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
         try { o.put("books", org.json.JSONArray(booksJson)); o.put("cur_book_title", org.json.JSONArray(booksJson).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == curBook }?.optString("title") ?: "" }) } catch (_: Throwable) {}
         return o.toString()
     }
     fun importJson(t: String) {
         val o = JSONObject(t)
         if (o.optInt("v", 1) > 2) throw IllegalArgumentException("newer backup version")
+        if (o.has("pin_from")) { pinFrom = o.getInt("pin_from"); pinTo = o.optInt("pin_to", pinFrom); pinUntil = o.optLong("pin_until", 0L) }
+        if (o.has("usage_on")) usageOn = o.getBoolean("usage_on")
+        if (o.has("periodic")) periodic = o.getBoolean("periodic")
+        if (o.has("period_min")) periodMin = o.getInt("period_min")
         if (o.has("target_min")) targetMin = o.getInt("target_min")
         if (o.has("page")) page = o.getInt("page")
         if (o.has("snooze_min")) snoozeMin = o.getInt("snooze_min")
