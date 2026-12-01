@@ -41,6 +41,7 @@ class Store(ctx: Context) {
     var pinUntil: Long get() = l("pin_until"); set(v) = pl("pin_until", v)
     /** true while a pinned page or surah is repeating instead of the whole Quran */
     fun pinActive(): Boolean = pinFrom in 1..604 && pinTo >= pinFrom && (pinUntil == 0L || System.currentTimeMillis() < pinUntil)
+    var halfScreen: Boolean get() = b("half_screen", true); set(v) = pb("half_screen", v)
     var wallMode: Boolean get() = b("wall_mode", false); set(v) = pb("wall_mode", v)
     var qmode: String get() = s("qmode", "page"); set(v) = ps("qmode", v)
     var vcount: Int get() = i("vcount", 5); set(v) = pi("vcount", v.coerceIn(1, 50))
@@ -132,7 +133,7 @@ class Store(ctx: Context) {
         o.put("days", daysCsv); o.put("total", totalPages); o.put("later", laterCount); o.put("sum_ms", sumMs); o.put("done_cnt", doneCount)
         o.put("city", city); o.put("country", country); o.put("p_before", pBefore); o.put("p_after", pAfter); o.put("prayer_on", prayerOn)
         o.put("auto_backup", autoBackup); o.put("mode", mode); o.put("max_day", maxPerDay); o.put("quiet_on", quietOn); o.put("quiet_from", quietFrom); o.put("quiet_to", quietTo); o.put("smart_video", smartVideo); o.put("books_prayer", booksPrayer)
-        o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
+        o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("half_screen", halfScreen); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
         try { o.put("books", org.json.JSONArray(booksJson)); o.put("cur_book_title", org.json.JSONArray(booksJson).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == curBook }?.optString("title") ?: "" }) } catch (_: Throwable) {}
         return o.toString()
     }
@@ -141,6 +142,7 @@ class Store(ctx: Context) {
         if (o.optInt("v", 1) > 2) throw IllegalArgumentException("newer backup version")
         if (o.has("pin_from")) { pinFrom = o.getInt("pin_from"); pinTo = o.optInt("pin_to", pinFrom); pinUntil = o.optLong("pin_until", 0L) }
         if (o.has("usage_on")) usageOn = o.getBoolean("usage_on")
+        if (o.has("half_screen")) halfScreen = o.getBoolean("half_screen")
         if (o.has("periodic")) periodic = o.getBoolean("periodic")
         if (o.has("period_min")) periodMin = o.getInt("period_min")
         if (o.has("target_min")) targetMin = o.getInt("target_min")

@@ -135,13 +135,18 @@ class WaqfaService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** window height: the top half of the screen by default, or the whole screen */
+    private fun winH(): Int = if (!store.halfScreen) -1 else try {
+        val d = android.graphics.Point(); @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(d); d.y / 2
+    } catch (_: Throwable) { -1 }
+
     private fun showOverlay() {
         if (!Settings.canDrawOverlays(this)) { store.lastErr = "overlay permission missing"; return }
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val book = if (Library.nextIsBook(store)) Library.current(store) else null
         val page = if (book != null) book.cur else store.page
         val root = FrameLayout(this)
-        root.setBackgroundColor(Color.argb(if (Build.VERSION.SDK_INT >= 31) 60 else 150, 0, 0, 0))
+        root.setBackgroundColor(if (store.halfScreen) Color.TRANSPARENT else Color.argb(if (Build.VERSION.SDK_INT >= 31) 60 else 150, 0, 0, 0))
         root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         fun glass(fill1: String, fill2: String, stroke: String, r: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor(fill1), Color.parseColor(fill2))).apply { cornerRadius = dp(r).toFloat(); setStroke(dp(1), Color.parseColor(stroke)) }
         val card = LinearLayout(this)
@@ -208,10 +213,11 @@ class WaqfaService : Service() {
             Log.i(this, "later pressed"); if (!testMode) Wird.applyLater(store); hideOverlay()
         }
         val lp = WindowManager.LayoutParams(
-            -1, -1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            -1, winH(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT)
-        if (Build.VERSION.SDK_INT >= 31) { try { lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.blurBehindRadius = 40 } catch (_: Throwable) {} }
+        lp.gravity = Gravity.TOP
+        if (Build.VERSION.SDK_INT >= 31 && !store.halfScreen) { try { lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.blurBehindRadius = 40 } catch (_: Throwable) {} }
         bigView = root
         try { wm.addView(root, lp); overlay = root; store.overlayUp = true; store.lastErr = ""; Wird.markShown(store); Log.i(this, "window shown, page $page"); h.removeCallbacks(autoClose); h.postDelayed(autoClose, 10 * 60 * 1000L); checkVisible(root) } catch (e: Throwable) { overlay = null; store.lastErr = "overlay: " + e.javaClass.simpleName + " " + (e.message ?: ""); Log.i(this, "window FAILED: " + store.lastErr); alertNote(page); store.accMs = Wird.laterAcc(store) }
     }
@@ -312,7 +318,7 @@ class WaqfaService : Service() {
         removeTarget()
         bubble?.let { try { wm.removeView(it) } catch (_: Exception) {} }; bubble = null
         val big = bigView ?: return
-        try { wm.addView(big, WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, PixelFormat.TRANSLUCENT)) } catch (e: Throwable) { store.lastErr = "restore: " + e.javaClass.simpleName }
+        try { wm.addView(big, WindowManager.LayoutParams(-1, winH(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP }) } catch (e: Throwable) { store.lastErr = "restore: " + e.javaClass.simpleName }
     }
 
     private val autoClose = Runnable { if (overlay != null) { Log.i(this, "window auto-closed after 10 min"); if (!testMode) Wird.applyLater(store); hideOverlay() } }

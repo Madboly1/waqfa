@@ -219,13 +219,18 @@ class MainActivity : Activity() {
 
     // ---------------- Settings ----------------
     private var usageRedraw: (() -> Unit)? = null
-    private fun section(col: LinearLayout, title: String, open: Boolean, build: (LinearLayout) -> Unit) {
+    private fun section(col: LinearLayout, title: String, open: Boolean, grp: MutableList<Triple<TextView, View, String>>? = null, build: (LinearLayout) -> Unit) {
         val head = TextView(this); head.text = (if (open) "▾  " else "▸  ") + title; head.textSize = 17f; head.setTextColor(green)
         head.setTypeface(head.typeface, android.graphics.Typeface.BOLD); head.setPadding(dp(14), dp(12), dp(14), dp(12))
         head.background = GradientDrawable().apply { setColor(Color.parseColor("#EFE7CF")); cornerRadius = dp(12).toFloat() }
         val body = LinearLayout(this); body.orientation = LinearLayout.VERTICAL; body.setPadding(dp(4), dp(4), dp(4), dp(8))
         build(body); body.visibility = if (open) View.VISIBLE else View.GONE
-        head.setOnClickListener { val o = body.visibility == View.VISIBLE; body.visibility = if (o) View.GONE else View.VISIBLE; head.text = (if (o) "▸  " else "▾  ") + title }
+        grp?.add(Triple(head, body, title))
+        head.setOnClickListener {
+            val o = body.visibility == View.VISIBLE
+            if (!o) grp?.forEach { (h2, b2, t2) -> if (b2 !== body) { b2.visibility = View.GONE; h2.text = "▸  " + t2 } }
+            body.visibility = if (o) View.GONE else View.VISIBLE; head.text = (if (o) "▸  " else "▾  ") + title
+        }
         col.addView(head, lp(12)); col.addView(body, lp(2))
     }
 
@@ -280,6 +285,13 @@ class MainActivity : Activity() {
             s.addView(label("وضع الآيات يعرض نصًا بخط أميري قرآن بدل صورة المصحف، وتتقدّم الآيات بعد كل «قرأت وردي».", 12f).apply { setTextColor(Color.GRAY) }, lp(6))
         }
 
+        section(col, "شكل النافذة", false) { s ->
+            val wr = LinearLayout(this); wr.orientation = LinearLayout.HORIZONTAL
+            fun drawW() { wr.removeAllViews(); for ((tt, hf) in listOf("نصف الشاشة (الأعلى)" to true, "ملء الشاشة" to false)) wr.addView(btn(tt, store.halfScreen == hf) { store.halfScreen = hf; drawW(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+            drawW(); s.addView(wr, lp(4))
+            s.addView(label("نصف الشاشة: النافذة في النصف الأعلى فقط، والنصف الأسفل يبقى لتطبيقك (مثل يوتيوب). ملء الشاشة: تغطي الشاشة كلها.", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+        }
+
         section(col, "تثبيت صفحة أو سورة", false) { s ->
             val st0 = label("", 12f).apply { setTextColor(Color.GRAY) }
             fun drawP() { st0.text = if (store.pinActive()) "مثبّت الآن: من صفحة ${store.pinFrom} إلى ${store.pinTo}" + (if (store.pinUntil > 0) " حتى " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(store.pinUntil)) else " بلا نهاية") else "غير مفعّل: الورد يمشي على المصحف كله بالترتيب." }
@@ -307,7 +319,8 @@ class MainActivity : Activity() {
             drawP(); s.addView(st0, lp(4))
         }
 
-        section(col, "التذكير الدوري", true) { s ->
+        val modeGrp = mutableListOf<Triple<TextView, View, String>>()
+        section(col, "التذكير الدوري", true, modeGrp) { s ->
             val sw = Switch(this); sw.text = "تذكير دوري"; sw.textSize = 16f; sw.isChecked = store.periodic
             val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
             val note = label("", 12f).apply { setTextColor(Color.GRAY) }
@@ -327,7 +340,7 @@ class MainActivity : Activity() {
             s.addView(sw); drawP2(); s.addView(box)
         }
 
-        section(col, "التذكير حسب استخدام الهاتف", true) { s ->
+        section(col, "التذكير حسب استخدام الهاتف", false, modeGrp) { s ->
             val sw = Switch(this); sw.text = "تذكير حسب استخدام الهاتف"; sw.textSize = 16f; sw.isChecked = store.usageOn
             val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
             fun drawU() {
