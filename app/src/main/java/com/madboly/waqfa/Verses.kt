@@ -115,6 +115,7 @@ object Verses {
         style(ctx, tv, size, spacing, color)
         f.sc.addView(tv)
         appendPages(ctx, f, pages, marks)
+        tv.text = f.sb
         return f
     }
 

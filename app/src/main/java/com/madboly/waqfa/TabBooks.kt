@@ -218,7 +218,24 @@ internal fun MainActivity.showReader(b: Library.Book, at: Int = -1) {
         }
     })
     val area = object : android.widget.FrameLayout(this) {
-        override fun dispatchTouchEvent(ev: MotionEvent): Boolean { gd.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+        private var x0 = 0f
+        private var y0 = 0f
+        private var t0 = 0L
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            gd.onTouchEvent(ev)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; t0 = ev.eventTime }
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.x - x0
+                    val dy = ev.y - y0
+                    if (ev.eventTime - t0 < 900 && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                        val target = if (dx > 0) cur + 1 else cur - 1
+                        post { go(target) }
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
     }
     area.background = GradientDrawable().apply { setColor(booksBg()); cornerRadius = dp(18).toFloat() }
     if (b.type == "pdf") {

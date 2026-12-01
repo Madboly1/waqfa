@@ -80,7 +80,24 @@ internal fun MainActivity.showMushaf() {
     var gdRef: GestureDetector? = null
 
     val area = object : FrameLayout(this) {
-        override fun dispatchTouchEvent(ev: MotionEvent): Boolean { gdRef?.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+        private var x0 = 0f
+        private var y0 = 0f
+        private var t0 = 0L
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            gdRef?.onTouchEvent(ev)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; t0 = ev.eventTime }
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.x - x0
+                    val dy = ev.y - y0
+                    if (ev.eventTime - t0 < 900 && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                        val target = if (dx > 0) page + 1 else page - 1
+                        post { go(target) }
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
     }
     area.background = GradientDrawable().apply { setColor(mushafBg()); cornerRadius = dp(18).toFloat() }
 
