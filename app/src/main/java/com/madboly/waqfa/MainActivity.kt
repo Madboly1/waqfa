@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     }
     internal fun page(): Pair<ScrollView, LinearLayout> {
         val sv = ScrollView(this); sv.setBackgroundColor(cream); sv.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        sv.isVerticalScrollBarEnabled = false; sv.isHorizontalScrollBarEnabled = false
         val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(20), dp(36), dp(20), dp(28)); sv.addView(col)
         return Pair(sv, col)
@@ -910,7 +911,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         h.removeCallbacks(ticker)
-        if (screen == "mushaf") { store.page = store.mushafView.coerceIn(1, 604); store.vidx = -1 }
+        if (screen == "mushaf") store.page = store.mushafView.coerceIn(1, 604)
         super.onPause()
     }
 

@@ -165,6 +165,30 @@ object Verses {
         tv.setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (28 * d).toInt())
     }
 
+    /**
+     * The ayah exactly under a point inside the flow text, or -1.
+     * x/y are local to the text view itself (not to the scroll view), so padding and scroll never shift the answer.
+     * A point on a page heading, a surah heading, or empty space returns -1 instead of snapping to a neighbour.
+     */
+    fun ayaAtPoint(f: Flow, x: Float, y: Float): Int {
+        val lay = f.tv.layout ?: return -1
+        // the text layout starts after the view's padding, so strip it before checking that the point is on text at all
+        val px = x - f.tv.totalPaddingLeft
+        val py = y - f.tv.totalPaddingTop
+        if (px < 0f || px > lay.width.toFloat() || py < 0f || py >= lay.height.toFloat()) return -1
+        val off = f.tv.getOffsetForPosition(x, y) // padding aware and clamped by the platform
+        if (off < 0) return -1
+        // only the ayah whose own characters contain the point counts; headings and gaps answer -1, never a neighbour
+        for (a in f.anchors) if (a[0] <= off && off < a[2]) return a[1]
+        return -1
+    }
+
+    /** the ayah at the top of the visible area of the flow, or -1 (used to remember the reading place while scrolling) */
+    fun ayaAtScrollTop(f: Flow, scrollY: Int): Int {
+        val off = f.tv.getOffsetForPosition(f.tv.totalPaddingLeft + 2f, scrollY + 2f)
+        return ayaAt(f, off)
+    }
+
     /** the character range of one ayah inside the flow, or null */
     fun ayaRange(f: Flow, idx: Int): IntArray? {
         for (k in f.anchors.indices) {

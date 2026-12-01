@@ -27,7 +27,7 @@ internal fun MainActivity.keepScreen(on: Boolean) {
 internal fun MainActivity.leaveMushaf() {
     if (screen != "mushaf") return
     val st = store
-    st.page = st.mushafView.coerceIn(1, 604); st.vidx = -1
+    st.page = st.mushafView.coerceIn(1, 604)
     val read = mushafRead
     mushafRead = false
     if (read) wirdPrompt()
@@ -56,6 +56,7 @@ internal fun MainActivity.showMushaf() {
     val suraName = Wird.surahName(page)
     val sub = label("صفحة " + page + (if (suraName.isEmpty()) "" else "  ·  " + suraName), 13f, true)
     sub.setTextColor(if (st.mushafTheme == 2) Color.parseColor("#CFC9B8") else green); sub.gravity = Gravity.CENTER
+    sub.maxLines = 1; sub.ellipsize = android.text.TextUtils.TruncateAt.END
     root.addView(sub, lp(2))
 
     val bar = LinearLayout(this); bar.orientation = LinearLayout.HORIZONTAL
@@ -102,6 +103,30 @@ internal fun MainActivity.showMushaf() {
     }
     area.background = GradientDrawable().apply { setColor(mushafBg()); cornerRadius = dp(18).toFloat() }
 
+    fun markAt(f: Verses.Flow, idx: Int) {
+        val pg = Verses.pageOf(act, idx)
+        val added = Marks.toggleAya(st, idx, pg)
+        // mark it in place: the text is not rebuilt, so the reading position stays exactly where he is
+        Verses.markSpan(f, idx, added)
+        st.mushafView = pg; st.page = pg; st.vidx = idx
+        val where = "سورة " + Wird.surah(Verses.suraOf(act, idx)) + " · آية " + Verses.ayaOf(act, idx)
+        if (added) {
+            toast("وقفت هنا: " + where)
+            try { f.tv.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } catch (_: Throwable) {}
+        } else toast("تم حذف العلامة")
+    }
+
+    // which ayah is under the finger: measured against the text view's own screen position, so scroll offset and
+    // padding cannot shift it. Falls back to the old scroll arithmetic only if the screen point gives nothing.
+    fun ayaUnder(e: MotionEvent): Int {
+        val f = flow ?: return -1
+        val loc = IntArray(2)
+        f.tv.getLocationOnScreen(loc)
+        var i = Verses.ayaAtPoint(f, e.rawX - loc[0], e.rawY - loc[1])
+        if (i < 0) i = Verses.ayaAtPoint(f, e.x, e.y + (scRef?.scrollY ?: 0))
+        return i
+    }
+
     val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
 
@@ -109,23 +134,21 @@ internal fun MainActivity.showMushaf() {
         override fun onSingleTapUp(e: MotionEvent): Boolean = true
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean = true
 
+        // the natural gesture to stop at an ayah: press and hold it
+        override fun onLongPress(e: MotionEvent) {
+            if (!st.mushafText) { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE; return }
+            val f = flow ?: return
+            val idx = ayaUnder(e)
+            if (idx < 0) { toast("اضغط مطوّلاً على نص آية"); return }
+            markAt(f, idx)
+        }
+
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (st.mushafText) {
                 val f = flow
                 if (f != null) {
-                    val off = f.tv.getOffsetForPosition(e.x, e.y + (scRef?.scrollY ?: 0))
-                    val idx = Verses.ayaAt(f, off)
-                    if (idx >= 0) {
-                        val pg = Verses.pageOf(act, idx)
-                        val added = Marks.toggleAya(st, idx, pg)
-                        // mark it in place: the text is not rebuilt, so the reading position stays exactly where he is
-                        Verses.markSpan(f, idx, added)
-                        st.mushafView = pg; st.page = pg; st.vidx = idx
-                        val where = "سورة " + Wird.surah(Verses.suraOf(act, idx)) + " · آية " + Verses.ayaOf(act, idx)
-                        if (added) { sub.text = "وقفت عند: " + where; toast("وقفت هنا: " + where) }
-                        else { sub.text = "صفحة " + page; toast("تم حذف العلامة") }
-                        return true
-                    }
+                    val idx = ayaUnder(e)
+                    if (idx >= 0) { markAt(f, idx); return true }
                 }
                 bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 return true
@@ -140,11 +163,25 @@ internal fun MainActivity.showMushaf() {
         val f = Verses.flowNew(this, page, 6, st.mushafFont.toFloat(), st.mushafSpacing / 10f, mushafFg(), Marks.ayaSet(st))
         flow = f; scRef = f.sc
         f.sc.setBackgroundColor(mushafBg())
+        f.sc.isVerticalScrollBarEnabled = false
         f.sc.setOnTouchListener { _, ev -> gd.onTouchEvent(ev); false }
         f.sc.setOnScrollChangeListener { v, _, _, _, _ ->
-            if (!v.canScrollVertically(1)) {
-                val ff = flow ?: return@setOnScrollChangeListener
-                if (ff.next < Verses.count(this)) { Verses.appendPages(this, ff, 6, Marks.ayaSet(st)); ff.tv.text = ff.sb }
+            val ff = flow ?: return@setOnScrollChangeListener
+            // his place is where he is on screen, saved as he scrolls (this is what Home and the reminder read)
+            val top = Verses.ayaAtScrollTop(ff, v.scrollY)
+            if (top >= 0) { val pg = Verses.pageOf(this, top); st.mushafView = pg; st.page = pg; st.vidx = top }
+            if (!v.canScrollVertically(1) && ff.next < Verses.count(this)) {
+                Verses.appendPages(this, ff, 6, Marks.ayaSet(st)); ff.tv.text = ff.sb
+            }
+        }
+        // open exactly where he stopped, not at the top of the page
+        val at = st.vidx
+        if (at >= 0) f.sc.post {
+            val r = Verses.ayaRange(f, at)
+            val lay = f.tv.layout
+            if (r != null && lay != null) {
+                val line = lay.getLineForOffset(r[0])
+                f.sc.scrollTo(0, (lay.getLineTop(line) - dp(6)).coerceAtLeast(0))
             }
         }
         area.addView(f.sc, FrameLayout.LayoutParams(-1, -1))
@@ -163,7 +200,8 @@ internal fun MainActivity.showMushaf() {
     }
     root.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(dp(12), dp(2), dp(12), dp(4)) })
 
-    val hint = label(if (st.mushafText) "دبل تاب على آية يحفظها كـ«وقفت هنا» · اسحب يمينًا أو يسارًا لتغيير الصفحة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
+    val hint = label(if (st.mushafText) "اضغط مطوّلاً على آية لتحفظها «وقفت هنا» · اسحب لتغيير الصفحة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
+    hint.maxLines = 1; hint.ellipsize = android.text.TextUtils.TruncateAt.END
     hint.setTextColor(Color.parseColor("#8A8A8A")); hint.gravity = Gravity.CENTER
     root.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(4)) })
 

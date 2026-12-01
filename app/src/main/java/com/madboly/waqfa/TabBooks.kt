@@ -240,7 +240,7 @@ internal fun MainActivity.showReader(b: Library.Book, at: Int = -1) {
         tv.layoutDirection = View.LAYOUT_DIRECTION_RTL; tv.textDirection = View.TEXT_DIRECTION_RTL
         tv.setPadding(dp(16), dp(12), dp(16), dp(16))
         tv.text = Library.textPage(this, b, cur)
-        val sc = ScrollView(this); sc.setBackgroundColor(booksBg()); sc.addView(tv)
+        val sc = ScrollView(this); sc.setBackgroundColor(booksBg()); sc.isVerticalScrollBarEnabled = false; sc.addView(tv)
         area.addView(sc, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
     col.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(4), 0, dp(6)) })
