@@ -24,7 +24,15 @@ object Verses {
     @Volatile private var starts: IntArray? = null
     @Volatile private var face: Typeface? = null
 
+    /** warms the caches off the main thread so the first open does not wait */
+    fun preload(ctx: Context) { val c = ctx.applicationContext; Thread { try { load(c); pageStarts(c) } catch (_: Throwable) {} }.start() }
+
     fun load(ctx: Context): List<V> {
+        all?.let { return it }
+        return loadLocked(ctx)
+    }
+
+    @Synchronized private fun loadLocked(ctx: Context): List<V> {
         all?.let { return it }
         val out = ArrayList<V>(6240)
         var failed = false

@@ -6,7 +6,7 @@ Android app (native Kotlin, no AndroidX). After a chosen amount of screen-on tim
 - Mushaf pages: app/src/main/assets/pages/pNNN.webp (600px, King Fahd Complex print)
 - Prayer times: aladhan.com API (Egyptian method), cached monthly
 - Backup: Google sign-in (OAuth PKCE) to the hidden Drive appDataFolder
-- Updates: in-app updater reads version.json from this repo's update channel
+- Updates: in-app updater reads version.json (key apkSha256, required) from the update channel; scripts/make-version-json.sh writes it with the hash computed from the APK
 
 ## Build
 Needs JDK 17 and the Android SDK (platform 34). Signing uses env vars, never commit the keystore:

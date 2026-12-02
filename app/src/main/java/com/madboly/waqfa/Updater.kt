@@ -19,12 +19,18 @@ object Updater {
         c.connectTimeout = 10000; c.readTimeout = 10000
         if (c.responseCode != 200) return null
         val j = JSONObject(c.inputStream.bufferedReader().readText())
-        return Info(j.getInt("versionCode"), j.optString("versionName"), j.getString("apkUrl"), j.optString("sha256"))
+        return Info(j.getInt("versionCode"), j.optString("versionName"), j.getString("apkUrl"), hashField(j))
     }
 
-    /** Android itself refuses an update signed with a different key. On top of that: https only, and the SHA-256 is checked when version.json carries one. */
-    fun install(ctx: Context, url: String, sha256: String = "") {
-        if (!url.startsWith("https://")) throw IllegalStateException("update link is not https")
+    /** Android itself refuses an update signed with a different key. On top of that: https only, and version.json must carry the APK's SHA-256, which is enforced. */
+    class Rejected(val why: String) : Exception(why)
+
+    /** `apkSha256` is the field name; an older `sha256` is still read when it is the only one */
+    fun hashField(j: JSONObject): String { val a = j.optString("apkSha256").trim(); return if (a.isNotEmpty()) a else j.optString("sha256").trim() }
+
+    fun install(ctx: Context, url: String, sha256: String) {
+        if (!url.startsWith("https://")) throw Rejected("رابط التحديث غير آمن (ليس https)، لم يُثبَّت")
+        if (!validHash(sha256)) throw Rejected("ملف التحديث لا يحمل بصمة تحقق، لم يُثبَّت")
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000; c.readTimeout = 60000; c.instanceFollowRedirects = true
         if (c.responseCode != 200) { c.disconnect(); throw IllegalStateException("download HTTP " + c.responseCode) }
@@ -45,7 +51,7 @@ object Updater {
             }
             if (expected > 0 && total != expected) throw IllegalStateException("download incomplete")
             if (total < 1024) throw IllegalStateException("download empty")
-            if (!hashMatches(md.digest(), sha256)) throw IllegalStateException("hash mismatch")
+            if (!hashMatches(md.digest(), sha256)) throw Rejected("بصمة ملف التحديث لا تطابق، لم يُثبَّت")
             val pend = PendingIntent.getBroadcast(ctx, sid, Intent(ctx, InstallReceiver::class.java), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             s.commit(pend.intentSender); committed = true
         } finally {
@@ -55,10 +61,11 @@ object Updater {
         }
     }
 
-    /** an empty expected hash means the channel gave none, so nothing to compare */
+    fun validHash(hex: String): Boolean = Regex("[0-9a-fA-F]{64}").matches(hex.trim())
+
+    /** the hash is required: a missing or malformed one never matches */
     fun hashMatches(digest: ByteArray, expectedHex: String): Boolean {
-        val e = expectedHex.trim().lowercase()
-        if (e.isEmpty()) return true
-        return digest.joinToString("") { "%02x".format(it) } == e
+        if (!validHash(expectedHex)) return false
+        return digest.joinToString("") { "%02x".format(it) } == expectedHex.trim().lowercase()
     }
 }

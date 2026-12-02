@@ -88,13 +88,54 @@ class ReviewFixesTest {
         assertFalse(f.exists())
     }
 
-    // ---- Updater.hashMatches
-    @Test fun updaterHash() {
+    // ---- Updater: the hash is required
+    @Test fun updaterHashIsEnforced() {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest("abc".toByteArray())
         val hex = d.joinToString("") { "%02x".format(it) }
         assertTrue(Updater.hashMatches(d, hex))
-        assertTrue(Updater.hashMatches(d, hex.uppercase()))
-        assertTrue(Updater.hashMatches(d, ""))
+        assertTrue(Updater.hashMatches(d, " " + hex.uppercase() + " "))
+        assertFalse(Updater.hashMatches(d, ""))
+        assertFalse(Updater.hashMatches(d, "abc"))
         assertFalse(Updater.hashMatches(d, "00" + hex.substring(2)))
+        assertFalse(Updater.validHash(""))
+        assertTrue(Updater.validHash(hex))
+    }
+
+    @Test fun updaterReadsApkSha256ThenFallsBack() {
+        val h1 = "a".repeat(64); val h2 = "b".repeat(64)
+        assertEquals(h1, Updater.hashField(org.json.JSONObject("{\"apkSha256\":\"$h1\",\"sha256\":\"$h2\"}")))
+        assertEquals(h2, Updater.hashField(org.json.JSONObject("{\"sha256\":\"$h2\"}")))
+        assertEquals("", Updater.hashField(org.json.JSONObject("{\"versionCode\":1}")))
+    }
+
+    // ---- Token: never saved in plain text
+    @Test fun tokenIsRefusedWhenEncryptionFails() {
+        // the JVM has no Android Keystore, so encryption fails here, as it can on a broken phone
+        val st = Store(ctx())
+        assertFalse(st.saveRefreshToken("secret-refresh-token"))
+        assertEquals("", st.refreshToken)
+        val prefs = ctx().getSharedPreferences("waqfa", Context.MODE_PRIVATE)
+        assertFalse(prefs.all.values.any { it.toString().contains("secret-refresh-token") })
+        assertEquals("", prefs.getString("refresh", ""))
+    }
+
+    @Test fun failedSaveClearsAnOldToken() {
+        val prefs = ctx().getSharedPreferences("waqfa", Context.MODE_PRIVATE)
+        prefs.edit().putString("refresh", "enc1:AAAA").commit()
+        val st = Store(ctx())
+        st.refreshToken = "new-token"
+        assertEquals("", prefs.getString("refresh", "x"))
+        assertFalse(prefs.all.values.any { it.toString().contains("new-token") })
+    }
+
+    @Test fun unreadableTokenIsReportedNotWiped() {
+        val prefs = ctx().getSharedPreferences("waqfa", Context.MODE_PRIVATE)
+        prefs.edit().putString("refresh", "enc1:AAAAAAAAAAAAAAAAAAAAAAAA").commit()
+        val st = Store(ctx())
+        assertTrue(st.tokenUnreadable())
+        assertEquals("", st.refreshToken)
+        assertEquals("enc1:AAAAAAAAAAAAAAAAAAAAAAAA", prefs.getString("refresh", ""))
+        prefs.edit().putString("refresh", "").commit()
+        assertFalse(Store(ctx()).tokenUnreadable())
     }
 }

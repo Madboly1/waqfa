@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(b: Bundle?) {
+        Verses.preload(this)
         super.onCreate(b)
         store = Store(this)
         val cf = java.io.File(filesDir, "crash.txt")
@@ -666,7 +667,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateBackupViews() {
-        accountText?.text = if (store.email.isNotEmpty()) "الحساب: " + store.email else if (store.refreshToken.isNotEmpty()) "مسجّل الدخول" else "غير مسجّل الدخول"
+        accountText?.text = if (store.tokenUnreadable()) Drive.TOKEN_LOST else if (store.email.isNotEmpty()) "الحساب: " + store.email else if (store.refreshToken.isNotEmpty()) "مسجّل الدخول" else "غير مسجّل الدخول"
         val last = if (store.lastBackup > 0) "آخر نسخة: " + SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(store.lastBackup)) else "لا توجد نسخة بعد"
         backupText?.text = last + (if (store.backupMsg.isNotEmpty()) "\n" + store.backupMsg else "")
     }
@@ -760,10 +761,12 @@ class MainActivity : Activity() {
                 if (info == null) msg = "لا توجد قناة تحديث متاحة حاليًا"
                 else if (info.code <= cur) msg = "أنت على آخر إصدار"
                 else if (info.url.isBlank()) msg = "يوجد إصدار أحدث لكن رابط التنزيل غير متاح بعد"
+                else if (!Updater.validHash(info.sha256)) msg = "يوجد إصدار أحدث لكنه بلا بصمة تحقق، لن يُثبَّت"
                 else {
                     runOnUiThread { Toast.makeText(this, "جاري تنزيل الإصدار ${info.name}", Toast.LENGTH_LONG).show() }
                     Updater.install(this, info.url, info.sha256); msg = "تم التنزيل، أكمل التثبيت"
                 }
+            } catch (e: Updater.Rejected) { msg = e.why
             } catch (e: Exception) { msg = "تعذر التحقق من التحديث" }
             runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
         }.start()

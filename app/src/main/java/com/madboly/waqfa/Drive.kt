@@ -43,6 +43,8 @@ object Drive {
 
     private fun tokenCall(form: String): Resp = call("POST", "https://oauth2.googleapis.com/token", null, form.toByteArray(), "application/x-www-form-urlencoded")
 
+    const val TOKEN_LOST = "تعذر قراءة الدخول المحفوظ لأن مفتاح الأمان في الهاتف تغيّر أو حُذف. سجّل الدخول من جديد"
+
     /** returns error text or null */
     fun exchange(st: Store, code: String): String? {
         return try {
@@ -52,7 +54,7 @@ object Drive {
             val o = JSONObject(r.body)
             val rt = o.optString("refresh_token", "")
             if (rt.isEmpty()) return "جوجل لم يرجع إذن دائم"
-            st.refreshToken = rt
+            if (!st.saveRefreshToken(rt)) return "تعذر تشفير إذن الدخول على هذا الهاتف (مفتاح الأمان لا يعمل)، فلم يُحفظ شيء. سجّل الدخول بجوجل من جديد"
             val idt = o.optString("id_token", "")
             if (idt.contains(".")) {
                 val pl = String(Base64.decode(idt.split(".")[1], Base64.URL_SAFE), Charsets.UTF_8)
@@ -71,10 +73,11 @@ object Drive {
     private fun errShort(b: String): String = try { JSONObject(b).optString("error_description", JSONObject(b).optString("error", "")) } catch (_: Exception) { "" }
 
     private fun access(st: Store): String {
+        if (st.tokenUnreadable()) throw IllegalStateException(TOKEN_LOST)
         if (st.refreshToken.isEmpty()) throw IllegalStateException("لم تسجل الدخول")
         val r = tokenCall("client_id=" + enc(CID) + "&refresh_token=" + enc(st.refreshToken) + "&grant_type=refresh_token")
         if (r.code != 200) {
-            if (r.body.contains("invalid_grant")) { st.refreshToken = ""; st.email = ""; throw IllegalStateException("انتهت صلاحية الدخول، سجّل الدخول من جديد") }
+            if (r.body.contains("invalid_grant")) { st.refreshToken = ""; st.email = ""; throw IllegalStateException("انتهت صلاحية دخول جوجل أو ألغيتَه من حسابك، سجّل الدخول بجوجل من جديد للنسخ الاحتياطي") }
             throw IllegalStateException("خطأ الدخول ${r.code}")
         }
         return JSONObject(r.body).getString("access_token")

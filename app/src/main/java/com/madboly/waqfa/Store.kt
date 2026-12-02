@@ -114,7 +114,18 @@ class Store(ctx: Context) {
             if (raw.isNotEmpty()) { val e = Secure.enc(raw); if (e.isNotEmpty()) ps("refresh", "enc1:$e"); return raw }
             return ""
         }
-        set(v) { if (v.isEmpty()) ps("refresh", "") else { val e = Secure.enc(v); ps("refresh", if (e.isEmpty()) v else "enc1:$e") } }
+        set(v) { saveRefreshToken(v) }
+
+    /** Stores the token encrypted. Never writes it in plain text: when encryption fails nothing is saved (and a previous token is cleared). Returns whether it was saved. */
+    fun saveRefreshToken(v: String): Boolean {
+        if (v.isEmpty()) { ps("refresh", ""); return true }
+        val e = Secure.enc(v)
+        if (e.isEmpty()) { ps("refresh", ""); return false }
+        ps("refresh", "enc1:$e"); return true
+    }
+
+    /** true when a saved token exists but cannot be decrypted (the security key was removed or changed). Nothing is wiped; he is told to sign in again. */
+    fun tokenUnreadable(): Boolean { val raw = s("refresh"); return raw.startsWith("enc1:") && Secure.dec(raw.substring(5)).isEmpty() }
     var email: String get() = s("email"); set(v) = ps("email", v)
     var autoBackup: Boolean get() = b("auto_backup", true); set(v) = pb("auto_backup", v)
     var lastBackup: Long get() = l("last_backup"); set(v) = pl("last_backup", v)

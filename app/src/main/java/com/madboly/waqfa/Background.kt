@@ -160,6 +160,7 @@ object Background {
         val st = Store(c)
         try { if (st.prayerOn) { st.prayerTry = 0L; Prayer.ensureSync(st) } } catch (_: Throwable) {}
         try {
+            if (st.autoBackup && st.tokenUnreadable()) st.backupMsg = Drive.TOKEN_LOST
             val now = System.currentTimeMillis()
             if (st.autoBackup && st.refreshToken.isNotEmpty() && now - st.lastBackup >= 24 * 3600 * 1000L) {
                 backupOnce(st)
