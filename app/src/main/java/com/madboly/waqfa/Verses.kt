@@ -27,6 +27,7 @@ object Verses {
     fun load(ctx: Context): List<V> {
         all?.let { return it }
         val out = ArrayList<V>(6240)
+        var failed = false
         try {
             ctx.applicationContext.assets.open("quran-uthmani.txt").bufferedReader(Charsets.UTF_8).useLines { seq ->
                 for (l in seq) {
@@ -35,14 +36,17 @@ object Verses {
                     out.add(V(p[0].toInt(), p[1].toInt(), p[2]))
                 }
             }
-        } catch (_: Throwable) {}
-        all = out; return out
+        } catch (_: Throwable) { failed = true }
+        // only a complete read is cached; after an error the next call tries again
+        if (!failed && out.isNotEmpty()) all = out
+        return out
     }
 
     private fun pageStarts(ctx: Context): IntArray {
         starts?.let { return it }
-        val a = try { ctx.applicationContext.assets.open("page_starts.txt").bufferedReader().readText().split("\n").mapNotNull { it.trim().toIntOrNull() }.toIntArray() } catch (_: Throwable) { IntArray(0) }
-        starts = a; return a
+        val a = try { ctx.applicationContext.assets.open("page_starts.txt").bufferedReader().readText().split("\n").mapNotNull { it.trim().toIntOrNull() }.toIntArray() } catch (_: Throwable) { return IntArray(0) }
+        if (a.isNotEmpty()) starts = a
+        return a
     }
 
     fun startOf(ctx: Context, page: Int): Int { val s = pageStarts(ctx); return if (s.isEmpty()) 0 else s[(page - 1).coerceIn(0, s.size - 1)] }

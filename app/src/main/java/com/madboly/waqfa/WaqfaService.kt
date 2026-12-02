@@ -78,13 +78,11 @@ class WaqfaService : Service() {
         }
     }
 
-    private var backing = false
     private fun autoBackup(now: Long) {
-        if (backing || !store.autoBackup || store.refreshToken.isEmpty() || now - store.lastBackup < 24 * 3600 * 1000L) return
+        if (!store.autoBackup || store.refreshToken.isEmpty() || now - store.lastBackup < 24 * 3600 * 1000L) return
         if (now - store.lastBackupTry < 3600 * 1000L) return
         store.lastBackupTry = now
-        backing = true
-        Thread { try { val e = Drive.backup(store); store.backupMsg = e ?: "" } catch (_: Throwable) {} finally { backing = false } }.start()
+        Thread { Background.backupOnce(store) }.start()
     }
 
     private val screenRx = object : android.content.BroadcastReceiver() {

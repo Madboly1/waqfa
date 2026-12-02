@@ -10,6 +10,8 @@ import java.util.Locale
 
 object Prayer {
     @Volatile private var fetching = false
+    /** every refresh path wants today plus this many days ahead */
+    private const val AHEAD_DAYS = 7
     private val names = arrayOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
 
     private fun key(st: Store) = st.city.trim() + "|" + st.country.trim()
@@ -43,22 +45,21 @@ object Prayer {
         if (!st.prayerOn || fetching) return
         val now = System.currentTimeMillis()
         val c = Calendar.getInstance()
-        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, 3)
+        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, AHEAD_DAYS)
         if (hasDate(st, c) && hasDate(st, c3)) return
         if (now - st.prayerTry < 10 * 60 * 1000L) return
         st.prayerTry = now
         fetching = true
         Thread {
             try {
-                val ok1 = fetchMonth(st, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
-                if (ok1 && (c3.get(Calendar.MONTH) != c.get(Calendar.MONTH))) fetchMonth(st, c3.get(Calendar.YEAR), c3.get(Calendar.MONTH) + 1)
+                fetchNow(st)
             } finally { fetching = false }
         }.start()
     }
 
     fun ensureSync(st: Store) {
         val c = Calendar.getInstance()
-        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, 7)
+        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, AHEAD_DAYS)
         if (hasDate(st, c) && hasDate(st, c3)) return
         fetchNow(st)
     }
@@ -66,7 +67,7 @@ object Prayer {
     fun fetchNow(st: Store): Boolean {
         val c = Calendar.getInstance()
         val ok = fetchMonth(st, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
-        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, 4)
+        val c3 = Calendar.getInstance(); c3.add(Calendar.DAY_OF_YEAR, AHEAD_DAYS)
         if (ok && c3.get(Calendar.MONTH) != c.get(Calendar.MONTH)) fetchMonth(st, c3.get(Calendar.YEAR), c3.get(Calendar.MONTH) + 1)
         return ok
     }
@@ -82,9 +83,8 @@ object Prayer {
             val body = con.inputStream.bufferedReader().use { it.readText() }
             val arr = JSONObject(body).getJSONArray("data")
             val k = key(st)
-            val keep = ArrayList<String>()
             val mm = String.format(Locale.US, "%02d-%d", month, year)
-            for (line in st.prayerData.split("\n")) if (line.startsWith("$k;") && line.split(";").getOrNull(1)?.substring(3) != mm) keep.add(line)
+            val fresh = ArrayList<String>()
             for (n in 0 until arr.length()) {
                 val o = arr.getJSONObject(n)
                 val date = o.getJSONObject("date").getJSONObject("gregorian").getString("date")
@@ -93,14 +93,29 @@ object Prayer {
                     val v = t.getString(nm).trim().substring(0, 5)
                     v.substring(0, 2).toInt() * 60 + v.substring(3, 5).toInt()
                 }
-                keep.add("$k;$date;" + mins.joinToString(","))
+                fresh.add("$k;$date;" + mins.joinToString(","))
             }
-            st.prayerData = keep.takeLast(70).joinToString("\n")
+            if (fresh.isEmpty()) { st.prayerMsg = "خدمة المواقيت لم ترجع بيانات"; return false }
+            st.prayerData = merge(st.prayerData, k, mm, fresh, Calendar.getInstance())
             st.prayerMsg = "تم تحديث المواقيت: " + st.city
             return true
         } catch (e: Throwable) {
             st.prayerMsg = "تعذر تحميل المواقيت (" + e.javaClass.simpleName + ")"
             return false
         }
+    }
+
+    /**
+     * Keeps this city's lines from other months, replaces month `mm` (MM-yyyy) with `fresh`, and drops days before yesterday.
+     * Lines of other cities are not kept (the stored data follows the selected city).
+     */
+    fun merge(old: String, k: String, mm: String, fresh: List<String>, now: Calendar): String {
+        val y = Calendar.getInstance(); y.timeInMillis = now.timeInMillis; y.add(Calendar.DAY_OF_YEAR, -1)
+        val cutoff = SimpleDateFormat("yyyyMMdd", Locale.US).format(y.time)
+        fun sortKey(line: String): String { val d = line.split(";").getOrNull(1) ?: return ""; return if (d.length == 10) d.substring(6) + d.substring(3, 5) + d.substring(0, 2) else "" }
+        val keep = ArrayList<String>()
+        for (line in old.split("\n")) if (line.startsWith("$k;") && line.split(";").getOrNull(1)?.substring(3) != mm) keep.add(line)
+        keep.addAll(fresh)
+        return keep.filter { sortKey(it) >= cutoff }.sortedBy { sortKey(it) }.joinToString("\n")
     }
 }

@@ -63,15 +63,18 @@ object Library {
     }
 
     /** run f off the main thread, deliver the result on the main thread */
-    fun <T> async(f: () -> T, cb: (T) -> Unit) {
+    fun <T> async(f: () -> T, cb: (T?) -> Unit) {
         val mh = android.os.Handler(android.os.Looper.getMainLooper())
-        Thread { val r = try { f() } catch (e: Throwable) { null }; mh.post { try { @Suppress("UNCHECKED_CAST") cb(r as T) } catch (_: Throwable) {} } }.start()
+        Thread { val r: T? = try { f() } catch (e: Throwable) { null }; mh.post { try { cb(r) } catch (_: Throwable) {} } }.start()
     }
 
     private fun dir(ctx: Context): File { val d = File(ctx.filesDir, "books"); d.mkdirs(); return d }
 
     /** returns error text or null. Run off the main thread. */
     fun add(ctx: Context, st: Store, uri: Uri): String? {
+        var raw: File? = null
+        var made: File? = null
+        var ok = false
         try {
             var name = "book"
             ctx.contentResolver.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) ?: name } }
@@ -84,36 +87,64 @@ object Library {
                 else -> return "صيغة غير مدعومة، استخدم PDF أو EPUB أو TXT"
             }
             val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + java.lang.Integer.toString((Math.random() * 1295).toInt(), 36)
-            val raw = File(dir(ctx), "$id.raw")
-            ctx.contentResolver.openInputStream(uri)?.use { i -> raw.outputStream().use { o -> i.copyTo(o) } } ?: return "تعذر فتح الملف"
-            if (raw.length() > 150L * 1024 * 1024) { raw.delete(); return "الملف كبير جدًا (أكثر من 150 م.ب)" }
+            val declared = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L } ?: -1L
+            if (declared > MAX_BYTES) return "الملف كبير جدًا (أكثر من 150 م.ب)"
+            raw = File(dir(ctx), "$id.raw")
+            val inp = ctx.contentResolver.openInputStream(uri) ?: return "تعذر فتح الملف"
+            if (!copyLimited(inp, raw, MAX_BYTES)) return "الملف كبير جدًا (أكثر من 150 م.ب)"
             var title = name.substringBeforeLast('.')
             val count: Int
             when (type) {
                 "pdf" -> {
-                    val f = File(dir(ctx), "$id.pdf"); if (!raw.renameTo(f)) { raw.delete(); return "تعذر حفظ الملف" }
-                    val r = PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY))
-                    count = r.pageCount; r.close()
-                    if (count < 1) { f.delete(); return "ملف PDF فارغ" }
+                    val f = File(dir(ctx), "$id.pdf"); made = f
+                    if (!raw!!.renameTo(f)) return "تعذر حفظ الملف"
+                    val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+                    count = try { PdfRenderer(pfd).use { it.pageCount } } catch (e: Throwable) { try { pfd.close() } catch (_: Throwable) {}; return "تعذر فتح ملف PDF (قد يكون محميًا أو تالفًا)" }
+                    if (count < 1) return "ملف PDF فارغ"
                 }
                 "epub" -> {
-                    val ex = extractEpub(raw); raw.delete()
+                    val ex = extractEpub(raw!!); raw!!.delete()
                     if (ex.second.isBlank()) return "تعذر قراءة نص الكتاب (قد يكون محميًا)"
                     if (ex.first.isNotBlank()) title = ex.first.trim()
-                    val pages = paginate(ex.second); File(dir(ctx), "$id.txt").writeText(pages.joinToString("\u000C")); count = pages.size
+                    val pages = paginate(ex.second); made = File(dir(ctx), "$id.txt"); made.writeText(pages.joinToString("\u000C")); count = pages.size
                 }
                 else -> {
-                    val bytes = raw.readBytes(); raw.delete()
+                    val bytes = raw!!.readBytes(); raw!!.delete()
                     var t = String(bytes, Charsets.UTF_8)
                     if (t.count { it == '\uFFFD' } > t.length / 200) t = String(bytes, charset("windows-1256"))
                     if (t.isBlank()) return "الملف فارغ"
-                    val pages = paginate(t.replace("\r\n", "\n").replace('\r', '\n')); File(dir(ctx), "$id.txt").writeText(pages.joinToString("\u000C")); count = pages.size
+                    val pages = paginate(t.replace("\r\n", "\n").replace('\r', '\n')); made = File(dir(ctx), "$id.txt"); made.writeText(pages.joinToString("\u000C")); count = pages.size
                 }
             }
             val l = list(st).toMutableList(); l.add(Book(id, title.take(80), type, count, 1)); save(st, l)
             if (st.curBook.isEmpty() || list(st).size == 1) st.curBook = id
+            ok = true
             return null
         } catch (e: Throwable) { return "فشل إضافة الكتاب (" + e.javaClass.simpleName + ")" }
+        finally {
+            // a failed import leaves nothing behind
+            try { raw?.delete() } catch (_: Throwable) {}
+            if (!ok) try { made?.delete() } catch (_: Throwable) {}
+        }
+    }
+
+    private const val MAX_BYTES = 150L * 1024 * 1024
+
+    /** copies at most `max` bytes; false (and the target deleted) when the source is bigger. Closes the input. */
+    fun copyLimited(inp: java.io.InputStream, to: File, max: Long): Boolean {
+        var total = 0L
+        try {
+            inp.use { i -> to.outputStream().use { o ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = i.read(buf); if (n < 0) break
+                    total += n
+                    if (total > max) { return false.also { to.delete() } }
+                    o.write(buf, 0, n)
+                }
+            } }
+        } catch (e: Throwable) { to.delete(); throw e }
+        return true
     }
 
     private fun paginate(t: String): List<String> {
@@ -164,12 +195,14 @@ object Library {
     } catch (_: Throwable) { "تعذر قراءة الصفحة" }
 
     fun pdfPage(ctx: Context, b: Book, page: Int, widthPx: Int): Bitmap? = try {
-        val r = PdfRenderer(ParcelFileDescriptor.open(File(dir(ctx), "${b.id}.pdf"), ParcelFileDescriptor.MODE_READ_ONLY))
+        val pfd = ParcelFileDescriptor.open(File(dir(ctx), "${b.id}.pdf"), ParcelFileDescriptor.MODE_READ_ONLY)
+        val r = try { PdfRenderer(pfd) } catch (e: Throwable) { try { pfd.close() } catch (_: Throwable) {}; throw e }
         try {
             val p = r.openPage((page - 1).coerceIn(0, r.pageCount - 1))
             val w = widthPx.coerceIn(400, 1080); val h = (w.toLong() * p.height / p.width).toInt()
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); bmp.eraseColor(Color.WHITE)
-            p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); p.close(); bmp
+            try { p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } finally { p.close() }
+            bmp
         } finally { r.close() }
     } catch (_: Throwable) { null }
 }

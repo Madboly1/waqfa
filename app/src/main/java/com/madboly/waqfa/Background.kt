@@ -147,6 +147,14 @@ object Background {
         catch (e: Throwable) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
     }
 
+    private val backingUp = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** one backup at a time across the service and the 6h job */
+    fun backupOnce(st: Store) {
+        if (!backingUp.compareAndSet(false, true)) return
+        try { val e = Drive.backup(st); st.backupMsg = e ?: "" } catch (_: Throwable) {} finally { backingUp.set(false) }
+    }
+
     /** prayer refresh + daily backup, no service or UI needed */
     fun maintain(c: Context) {
         val st = Store(c)
@@ -154,7 +162,7 @@ object Background {
         try {
             val now = System.currentTimeMillis()
             if (st.autoBackup && st.refreshToken.isNotEmpty() && now - st.lastBackup >= 24 * 3600 * 1000L) {
-                val e = Drive.backup(st); st.backupMsg = e ?: ""
+                backupOnce(st)
             }
         } catch (_: Throwable) {}
     }

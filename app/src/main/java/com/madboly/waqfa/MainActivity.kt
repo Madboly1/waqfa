@@ -762,7 +762,7 @@ class MainActivity : Activity() {
                 else if (info.url.isBlank()) msg = "يوجد إصدار أحدث لكن رابط التنزيل غير متاح بعد"
                 else {
                     runOnUiThread { Toast.makeText(this, "جاري تنزيل الإصدار ${info.name}", Toast.LENGTH_LONG).show() }
-                    Updater.install(this, info.url); msg = "تم التنزيل، أكمل التثبيت"
+                    Updater.install(this, info.url, info.sha256); msg = "تم التنزيل، أكمل التثبيت"
                 }
             } catch (e: Exception) { msg = "تعذر التحقق من التحديث" }
             runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
