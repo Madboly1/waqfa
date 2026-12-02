@@ -107,7 +107,26 @@ object Verses {
     fun arNum(n: Int): String = ar(n)
 
     /** one continuous scrolling text that can grow page after page */
-    class Flow(val sc: ScrollView, val tv: TextView, val sb: SpannableStringBuilder, var next: Int, val anchors: MutableList<IntArray>)
+    class Flow(val sc: ScrollView, val tv: TextView, val sb: SpannableStringBuilder, var next: Int, val anchors: MutableList<IntArray>) {
+        var liveAt: Int = -1
+        var liveSpan: BackgroundColorSpan? = null
+    }
+
+    private val LIVE = Color.parseColor("#F3E7B8")   // gold band: where he is right now
+    private val SAVED = Color.parseColor("#DCE9E1")  // soft green: a mark he saved
+
+    /** moves the live "you are here" band onto one ayah, in place (no rebuild, no scroll change) */
+    fun setLive(f: Flow, idx: Int) {
+        if (f.liveAt == idx && f.liveSpan != null) return
+        f.liveSpan?.let { f.sb.removeSpan(it) }
+        f.liveSpan = null
+        f.liveAt = idx
+        val r = ayaRange(f, idx) ?: run { f.tv.invalidate(); return }
+        val sp = BackgroundColorSpan(LIVE)
+        f.sb.setSpan(sp, r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        f.liveSpan = sp
+        f.tv.invalidate()
+    }
 
     fun flowNew(ctx: Context, fromPage: Int, pages: Int, size: Float, spacing: Float, color: Int, marks: Set<Int>): Flow {
         val tv = TextView(ctx)
@@ -151,7 +170,7 @@ object Verses {
             val m0 = f.sb.length; f.sb.append("\uFD3F" + ar(v.aya) + "\uFD3E ")
             f.sb.setSpan(ForegroundColorSpan(Color.parseColor("#0F5C4A")), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             f.sb.setSpan(RelativeSizeSpan(0.8f), m0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (marks.contains(i)) f.sb.setSpan(BackgroundColorSpan(Color.parseColor("#F3E7B8")), a0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (marks.contains(i)) f.sb.setSpan(BackgroundColorSpan(SAVED), a0, f.sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             f.anchors.add(intArrayOf(a0, i, f.sb.length))
             i++
         }
@@ -201,7 +220,7 @@ object Verses {
     fun markSpan(f: Flow, idx: Int, on: Boolean) {
         val r = ayaRange(f, idx) ?: return
         for (sp in f.sb.getSpans(r[0], r[1], BackgroundColorSpan::class.java)) f.sb.removeSpan(sp)
-        if (on) f.sb.setSpan(BackgroundColorSpan(Color.parseColor("#F3E7B8")), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (on) f.sb.setSpan(BackgroundColorSpan(SAVED), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         f.tv.invalidate()
     }
 

@@ -116,6 +116,15 @@ internal fun MainActivity.showMushaf() {
         } else toast("تم حذف العلامة")
     }
 
+    // moves the live gold band (and his saved place) onto one ayah, without rebuilding anything
+    fun liveTo(f: Verses.Flow, idx: Int, tick: Boolean) {
+        Verses.setLive(f, idx)
+        val pg = Verses.pageOf(act, idx)
+        st.mushafView = pg; st.page = pg; st.vidx = idx
+        sub.text = "صفحة " + pg + "  ·  سورة " + Wird.surah(Verses.suraOf(act, idx)) + " · آية " + Verses.ayaOf(act, idx)
+        if (tick) try { f.tv.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) } catch (_: Throwable) {}
+    }
+
     // which ayah is under the finger: measured against the text view's own screen position, so scroll offset and
     // padding cannot shift it. Falls back to the old scroll arithmetic only if the screen point gives nothing.
     fun ayaUnder(e: MotionEvent): Int {
@@ -130,8 +139,14 @@ internal fun MainActivity.showMushaf() {
     val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
 
-        // a single touch does nothing at all; only a real double tap reacts
-        override fun onSingleTapUp(e: MotionEvent): Boolean = true
+        // one tap moves the gold band to the ayah he tapped; a tap that lands on no ayah does nothing
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (!st.mushafText) return true
+            val f = flow ?: return true
+            val idx = ayaUnder(e)
+            if (idx >= 0) liveTo(f, idx, true)
+            return true
+        }
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean = true
 
         // the natural gesture to stop at an ayah: press and hold it
@@ -169,13 +184,15 @@ internal fun MainActivity.showMushaf() {
             val ff = flow ?: return@setOnScrollChangeListener
             // his place is where he is on screen, saved as he scrolls (this is what Home and the reminder read)
             val top = Verses.ayaAtScrollTop(ff, v.scrollY)
-            if (top >= 0) { val pg = Verses.pageOf(this, top); st.mushafView = pg; st.page = pg; st.vidx = top }
+            if (top >= 0 && top != ff.liveAt) liveTo(ff, top, false)
             if (!v.canScrollVertically(1) && ff.next < Verses.count(this)) {
                 Verses.appendPages(this, ff, 6, Marks.ayaSet(st)); ff.tv.text = ff.sb
             }
         }
         // open exactly where he stopped, not at the top of the page
-        val at = st.vidx
+        val at = if (st.vidx >= 0 && Verses.pageOf(this, st.vidx) == page) st.vidx else Verses.startOf(this, page)
+        Verses.setLive(f, at)
+        sub.text = "صفحة " + page + "  ·  سورة " + Wird.surah(Verses.suraOf(this, at)) + " · آية " + Verses.ayaOf(this, at)
         if (at >= 0) f.sc.post {
             val r = Verses.ayaRange(f, at)
             val lay = f.tv.layout
@@ -191,6 +208,17 @@ internal fun MainActivity.showMushaf() {
         if (st.mushafTheme == 2) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(150, 0, 0, 0), android.graphics.PorterDuff.Mode.MULTIPLY)
         else if (st.mushafTheme == 1) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(38, 176, 122, 42), android.graphics.PorterDuff.Mode.MULTIPLY)
         area.addView(img, FrameLayout.LayoutParams(-1, -1))
+        val curIdx = if (st.vidx >= 0 && Verses.pageOf(this, st.vidx) == page) st.vidx else Verses.startOf(this, page)
+        val nowBar = LinearLayout(this); nowBar.orientation = LinearLayout.HORIZONTAL; nowBar.gravity = Gravity.CENTER_VERTICAL
+        nowBar.setPadding(dp(10), dp(6), dp(10), dp(6))
+        nowBar.background = GradientDrawable().apply { setColor(if (st.mushafTheme == 2) Color.parseColor("#1B2422") else Color.WHITE); cornerRadius = dp(12).toFloat() }
+        val dot = View(this); dot.background = GradientDrawable().apply { setColor(Color.parseColor("#B07A2A")); shape = GradientDrawable.OVAL }
+        nowBar.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)).apply { setMargins(0, 0, dp(8), 0) })
+        val nowT = label("أنت الآن: سورة " + Wird.surah(Verses.suraOf(this, curIdx)) + " · آية " + Verses.ayaOf(this, curIdx), 12f, true)
+        nowT.setTextColor(if (st.mushafTheme == 2) Color.parseColor("#E9E3D3") else green)
+        nowBar.addView(nowT)
+        val nlp = FrameLayout.LayoutParams(-2, -2); nlp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; nlp.setMargins(dp(10), 0, dp(10), dp(10))
+        area.addView(nowBar, nlp)
         if (Marks.hasPage(st, page)) {
             val tag = label("وقفت هنا", 11f, true); tag.setTextColor(Color.WHITE); tag.setPadding(dp(10), dp(5), dp(10), dp(5))
             tag.background = GradientDrawable().apply { setColor(green); cornerRadius = dp(10).toFloat() }
@@ -200,7 +228,7 @@ internal fun MainActivity.showMushaf() {
     }
     root.addView(area, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(dp(12), dp(2), dp(12), dp(4)) })
 
-    val hint = label(if (st.mushafText) "اضغط مطوّلاً على آية لتحفظها «وقفت هنا» · اسحب لتغيير الصفحة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
+    val hint = label(if (st.mushafText) "لمسة تنقل التظليل · ضغطة طويلة تحفظ «وقفت هنا» · اسحب لتغيير الصفحة" else "اسحب يمينًا أو يسارًا لتغيير الصفحة · دبل تاب يظهر الشريط", 11f)
     hint.maxLines = 1; hint.ellipsize = android.text.TextUtils.TruncateAt.END
     hint.setTextColor(Color.parseColor("#8A8A8A")); hint.gravity = Gravity.CENTER
     root.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(4)) })
