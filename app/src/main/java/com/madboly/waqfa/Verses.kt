@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Spannable
+import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
@@ -110,6 +112,20 @@ object Verses {
     class Flow(val sc: ScrollView, val tv: TextView, val sb: SpannableStringBuilder, var next: Int, val anchors: MutableList<IntArray>) {
         var liveAt: Int = -1
         var liveSpan: BackgroundColorSpan? = null
+        /**
+         * The text object the TextView is actually displaying. TextView keeps its own copy of what you hand it,
+         * so spans added to [sb] after setText never reach the screen - every span must go on this object instead.
+         */
+        var sp: Spannable? = null
+
+        fun bind() {
+            // SPANNABLE makes the view keep a mutable copy it will actually redraw when spans change
+            tv.setText(sb, TextView.BufferType.SPANNABLE)
+            sp = tv.text as? Spannable ?: SpannableString(sb)
+        }
+
+        /** the spannable the view is drawing; falls back to the builder before the first bind */
+        fun drawn(): Spannable = sp ?: sb
     }
 
     private val LIVE = Color.parseColor("#F3E7B8")   // gold band: where he is right now
@@ -118,12 +134,13 @@ object Verses {
     /** moves the live "you are here" band onto one ayah, in place (no rebuild, no scroll change) */
     fun setLive(f: Flow, idx: Int) {
         if (f.liveAt == idx && f.liveSpan != null) return
-        f.liveSpan?.let { f.sb.removeSpan(it) }
+        val d = f.drawn()
+        f.liveSpan?.let { d.removeSpan(it) }
         f.liveSpan = null
         f.liveAt = idx
         val r = ayaRange(f, idx) ?: run { f.tv.invalidate(); return }
         val sp = BackgroundColorSpan(LIVE)
-        f.sb.setSpan(sp, r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        d.setSpan(sp, r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         f.liveSpan = sp
         f.tv.invalidate()
     }
@@ -134,7 +151,7 @@ object Verses {
         style(ctx, tv, size, spacing, color)
         f.sc.addView(tv)
         appendPages(ctx, f, pages, marks)
-        tv.text = f.sb
+        f.bind()
         return f
     }
 
@@ -204,8 +221,9 @@ object Verses {
 
     /** the ayah at the top of the visible area of the flow, or -1 (used to remember the reading place while scrolling) */
     fun ayaAtScrollTop(f: Flow, scrollY: Int): Int {
-        val off = f.tv.getOffsetForPosition(f.tv.totalPaddingLeft + 2f, scrollY + 2f)
-        return ayaAt(f, off)
+        val lay = f.tv.layout ?: return -1
+        val y = (scrollY - f.tv.totalPaddingTop).coerceIn(0, (lay.height - 1).coerceAtLeast(0))
+        return ayaAt(f, lay.getLineStart(lay.getLineForVertical(y)))
     }
 
     /** the character range of one ayah inside the flow, or null */
@@ -219,9 +237,18 @@ object Verses {
     /** paints or unpaints one ayah in the flow without rebuilding the text (keeps the scroll where it is) */
     fun markSpan(f: Flow, idx: Int, on: Boolean) {
         val r = ayaRange(f, idx) ?: return
-        for (sp in f.sb.getSpans(r[0], r[1], BackgroundColorSpan::class.java)) f.sb.removeSpan(sp)
-        if (on) f.sb.setSpan(BackgroundColorSpan(SAVED), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val d = f.drawn()
+        for (sp in d.getSpans(r[0], r[1], BackgroundColorSpan::class.java)) d.removeSpan(sp)
+        if (on) d.setSpan(BackgroundColorSpan(SAVED), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         f.tv.invalidate()
+    }
+
+    /** re-attaches the text after it grew, and puts the live band back on the ayah it was on */
+    fun rebind(f: Flow, liveIdx: Int) {
+        f.bind()
+        f.liveSpan = null
+        f.liveAt = -1
+        if (liveIdx >= 0) setLive(f, liveIdx)
     }
 
     /** ayah index at a character offset of the flow, or -1 */

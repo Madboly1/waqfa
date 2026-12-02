@@ -186,7 +186,8 @@ internal fun MainActivity.showMushaf() {
             val top = Verses.ayaAtScrollTop(ff, v.scrollY)
             if (top >= 0 && top != ff.liveAt) liveTo(ff, top, false)
             if (!v.canScrollVertically(1) && ff.next < Verses.count(this)) {
-                Verses.appendPages(this, ff, 6, Marks.ayaSet(st)); ff.tv.text = ff.sb
+                Verses.appendPages(this, ff, 6, Marks.ayaSet(st))
+                Verses.rebind(ff, ff.liveAt)
             }
         }
         // open exactly where he stopped, not at the top of the page
@@ -201,6 +202,11 @@ internal fun MainActivity.showMushaf() {
                 f.sc.scrollTo(0, (lay.getLineTop(line) - dp(6)).coerceAtLeast(0))
             }
         }
+        val modeChip = label("نص", 10f, true)
+        modeChip.setTextColor(Color.WHITE); modeChip.setPadding(dp(8), dp(3), dp(8), dp(3))
+        modeChip.background = GradientDrawable().apply { setColor(green); cornerRadius = dp(9).toFloat() }
+        val mlp = FrameLayout.LayoutParams(-2, -2); mlp.gravity = Gravity.TOP or Gravity.END; mlp.setMargins(0, dp(8), dp(8), 0)
+        area.addView(modeChip, mlp)
         area.addView(f.sc, FrameLayout.LayoutParams(-1, -1))
     } else {
         val img = ImageView(this); img.scaleType = ImageView.ScaleType.FIT_CENTER; img.setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -208,6 +214,11 @@ internal fun MainActivity.showMushaf() {
         if (st.mushafTheme == 2) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(150, 0, 0, 0), android.graphics.PorterDuff.Mode.MULTIPLY)
         else if (st.mushafTheme == 1) img.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(38, 176, 122, 42), android.graphics.PorterDuff.Mode.MULTIPLY)
         area.addView(img, FrameLayout.LayoutParams(-1, -1))
+        val modeChip = label("صورة", 10f, true)
+        modeChip.setTextColor(Color.WHITE); modeChip.setPadding(dp(8), dp(3), dp(8), dp(3))
+        modeChip.background = GradientDrawable().apply { setColor(Color.parseColor("#8A8A8A")); cornerRadius = dp(9).toFloat() }
+        val mlp = FrameLayout.LayoutParams(-2, -2); mlp.gravity = Gravity.TOP or Gravity.END; mlp.setMargins(0, dp(8), dp(8), 0)
+        area.addView(modeChip, mlp)
         val curIdx = if (st.vidx >= 0 && Verses.pageOf(this, st.vidx) == page) st.vidx else Verses.startOf(this, page)
         val nowBar = LinearLayout(this); nowBar.orientation = LinearLayout.HORIZONTAL; nowBar.gravity = Gravity.CENTER_VERTICAL
         nowBar.setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -255,7 +266,7 @@ internal fun MainActivity.showMushaf() {
         val lm = Marks.latest(st)
         if (lm == null) toast("لا توجد علامة بعد") else { go(lm.page); toast("علامتك: صفحة " + lm.page) }
     }
-    val mode = btn(if (st.mushafText) "عرض: صورة" else "عرض: نص", false) { st.mushafText = !st.mushafText; showMushaf() }
+    val mode = btn(if (st.mushafText) "اعرض صورة" else "اعرض نص", false) { st.mushafText = !st.mushafText; showMushaf() }
 
     if (st.mushafCount) {
         val done = btn(if (st.mushCounted == page) "تم احتساب الصفحة ✓" else "أتممت الصفحة", true) {
