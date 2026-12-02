@@ -65,7 +65,7 @@ internal fun MainActivity.showMushaf() {
         val b = btn(t, false) { f() }; b.textSize = 12f
         bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
     }
-    barBtn("المرجعيات") { showMarks() }
+    barBtn("علاماتي") { showMarks() }
     barBtn(if (Marks.hasPage(st, page)) "إزالة العلامة" else "وقفت هنا") {
         val on = Marks.togglePage(st, page)
         toast(if (on) "تم حفظ العلامة: صفحة $page" else "تم حذف العلامة")
@@ -262,10 +262,7 @@ internal fun MainActivity.showMushaf() {
         if (lm != null) lay.addView(btn("الذهاب إلى علامتي (صفحة ${lm.page})", true) { dlg?.dismiss(); go(lm.page) }, lp(8))
         dlg = AlertDialog.Builder(this).setTitle("الانتقال").setView(lay).setNegativeButton("إغلاق", null).show()
     }
-    val markBtn = btn("علامتي", false) {
-        val lm = Marks.latest(st)
-        if (lm == null) toast("لا توجد علامة بعد") else { go(lm.page); toast("علامتك: صفحة " + lm.page) }
-    }
+    val markBtn = btn("علاماتي", false) { showMarks() }
     val mode = btn(if (st.mushafText) "اعرض صورة" else "اعرض نص", false) { st.mushafText = !st.mushafText; showMushaf() }
 
     if (st.mushafCount) {
@@ -294,24 +291,29 @@ internal fun MainActivity.showMarks() {
     back.setOnClickListener { showMushaf() }
     hdr.addView(back, LinearLayout.LayoutParams(dp(36), dp(36)))
     hdr.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
-    val title = label("المرجعيات", 22f, true); title.setTextColor(green); hdr.addView(title)
+    val title = label("علاماتي", 22f, true); title.setTextColor(green); hdr.addView(title)
     col.addView(hdr, lp(0))
 
     val marks = Marks.list(st).sortedByDescending { it.ts }
+    col.addView(label("عدد العلامات: " + Verses.arNum(marks.size), 12f).apply { setTextColor(Color.GRAY) }, lp(6))
     if (marks.isEmpty()) {
-        col.addView(label("لا توجد علامات بعد. في المصحف اعمل دبل تاب ثم «وقفت هنا» (وضع الصور) أو دبل تاب على آية (وضع النص).", 13f), lp(12))
+        col.addView(label("لا توجد علامات بعد. اضغط ضغطة طويلة على آية في المصحف لحفظ علامة «وقفت هنا».", 13f), lp(12))
     }
+    val fmt = java.text.SimpleDateFormat("d/M/yyyy", java.util.Locale.US)
     for (m in marks) {
         val c = card()
         val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL; r.gravity = Gravity.CENTER_VERTICAL
-        val what = if (m.kind == "page") "صفحة " + m.page + (Wird.surahName(m.page).let { if (it.isEmpty()) "" else " · " + it })
-        else "سورة " + Wird.surah(Verses.suraOf(this, m.idx)) + " · آية " + Verses.ayaOf(this, m.idx)
+        val idx = if (m.kind == "aya") m.idx else Verses.startOf(this, m.page)
+        val what = "سورة " + Wird.surah(Verses.suraOf(this, idx)) + " · آية " + Verses.arNum(Verses.ayaOf(this, idx))
+        val ic = TextView(this); ic.text = "🔖"; ic.textSize = 18f
+        r.addView(ic, LinearLayout.LayoutParams(dp(30), -2))
         val t = label(what, 14f, true); t.setTextColor(Color.parseColor("#222222"))
         r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        val del = btn("حذف", false) { Marks.remove(st, m); showMarks() }
-        r.addView(del, LinearLayout.LayoutParams(dp(64), -2))
+        val del = btn("🗑", false) { Marks.remove(st, m); toast("تم حذف العلامة"); showMarks() }
+        r.addView(del, LinearLayout.LayoutParams(dp(56), -2))
         c.addView(r)
-        c.addView(label(if (m.kind == "page") "علامة صفحة" else "علامة آية", 11f).apply { setTextColor(Color.GRAY) }, lp(2))
+        val date = if (m.ts > 0) " · " + fmt.format(java.util.Date(m.ts)).map { if (it in '0'..'9') "٠١٢٣٤٥٦٧٨٩"[it - '0'] else it }.joinToString("") else ""
+        c.addView(label("صفحة " + Verses.arNum(m.page) + date, 11f).apply { setTextColor(Color.GRAY) }, lp(2))
         c.setOnClickListener {
             st.mushafView = m.page
             if (m.kind == "aya") st.mushafText = true
