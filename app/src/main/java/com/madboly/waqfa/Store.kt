@@ -88,6 +88,14 @@ class Store(ctx: Context) {
     var smartVideo: Boolean get() = b("smart_video", true); set(v) = pb("smart_video", v)
     var onboarded: Boolean get() = b("onboarded", false); set(v) = pb("onboarded", v)
 
+    // ماذا يظهر لما وقت التطبيقات يخلص: عدّاد ذكر (الافتراضي) أو صفحة القرآن
+    var afterMode: String get() = s("after_mode", "dhikr"); set(v) = ps("after_mode", if (v == "page") "page" else "dhikr")
+    var dhikrText: String get() = s("dhikr_text", "سبحان الله وبحمده"); set(v) = ps("dhikr_text", v.trim().ifEmpty { "سبحان الله وبحمده" })
+    var dhikrTarget: Int get() = i("dhikr_target", 33); set(v) = pi("dhikr_target", v.coerceIn(1, 1000))
+    var dhikrCount: Int get() = i("dhikr_count", 0); set(v) = pi("dhikr_count", v.coerceAtLeast(0))
+    var dhikrDone: Int get() = i("dhikr_done", 0); set(v) = pi("dhikr_done", v)
+    var pageGateSec: Int get() = i("page_gate_sec", 15); set(v) = pi("page_gate_sec", v.coerceIn(0, 120))
+
     // prayer
     var prayerOn: Boolean get() = b("prayer_on", true); set(v) = pb("prayer_on", v)
     var city: String get() = s("city", "Cairo"); set(v) = ps("city", v)
@@ -168,6 +176,7 @@ class Store(ctx: Context) {
         o.put("auto_backup", autoBackup); o.put("mode", mode); o.put("max_day", maxPerDay); o.put("quiet_on", quietOn); o.put("quiet_from", quietFrom); o.put("quiet_to", quietTo); o.put("smart_video", smartVideo); o.put("books_prayer", booksPrayer)
         o.put("pin_from", pinFrom); o.put("pin_to", pinTo); o.put("pin_until", pinUntil); o.put("mark_page", markPage); o.put("mushaf_text", mushafText); o.put("mushaf_font", mushafFont); o.put("mushaf_count", mushafCount); o.put("ayat_read", ayatRead); o.put("pages_read", pagesRead); o.put("khatmas", khatmas); o.put("half_screen", halfScreen); o.put("periodic", periodic); o.put("usage_on", usageOn); o.put("period_min", periodMin); o.put("qmode", qmode); o.put("vcount", vcount); o.put("vidx", vidx)
         o.put("marks_json", marksJson); o.put("colls_json", collsJson); o.put("mushaf_view", mushafView)
+        o.put("after_mode", afterMode); o.put("dhikr_text", dhikrText); o.put("dhikr_target", dhikrTarget); o.put("dhikr_done", dhikrDone); o.put("page_gate_sec", pageGateSec)
         o.put("mushaf_theme", mushafTheme); o.put("mushaf_spacing", mushafSpacing); o.put("mushaf_keep_on", mushafKeepOn)
         o.put("books_font", booksFont); o.put("books_theme", booksTheme); o.put("books_spacing", booksSpacing); o.put("books_keep_on", booksKeepOn)
         try { o.put("books", org.json.JSONArray(booksJson)); o.put("cur_book_title", org.json.JSONArray(booksJson).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == curBook }?.optString("title") ?: "" }) } catch (_: Throwable) {}
@@ -220,6 +229,11 @@ class Store(ctx: Context) {
         if (o.has("smart_video")) smartVideo = o.getBoolean("smart_video")
         if (o.has("books_prayer")) booksPrayer = o.getBoolean("books_prayer")
         if (o.has("qmode")) qmode = o.getString("qmode")
+        if (o.has("after_mode")) afterMode = o.getString("after_mode")
+        if (o.has("dhikr_text")) dhikrText = o.getString("dhikr_text")
+        if (o.has("dhikr_target")) dhikrTarget = o.getInt("dhikr_target")
+        if (o.has("dhikr_done")) dhikrDone = o.getInt("dhikr_done")
+        if (o.has("page_gate_sec")) pageGateSec = o.getInt("page_gate_sec")
         if (o.has("vcount")) vcount = o.getInt("vcount")
         if (o.has("vidx")) vidx = o.getInt("vidx")
         // books: files are not backed up, so only reading progress of books already on this phone (same title, type, page count) is restored

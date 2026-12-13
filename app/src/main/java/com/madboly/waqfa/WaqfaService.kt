@@ -138,7 +138,15 @@ class WaqfaService : Service() {
         val d = android.graphics.Point(); @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(d); d.y / 2
     } catch (_: Throwable) { -1 }
 
+    private var gateRun: Runnable? = null
+
     private fun showOverlay() {
+        if (!Settings.canDrawOverlays(this)) { store.lastErr = "overlay permission missing"; return }
+        if (store.afterMode == "dhikr") { showDhikrOverlay(); return }
+        showPageOverlay()
+    }
+
+    private fun showPageOverlay() {
         if (!Settings.canDrawOverlays(this)) { store.lastErr = "overlay permission missing"; return }
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val book = if (Library.nextIsBook(store)) Library.current(store) else null
@@ -197,6 +205,10 @@ class WaqfaService : Service() {
         row.addView(done, LinearLayout.LayoutParams(0, dp(54), 2f).apply { setMargins(dp(6), 0, dp(6), 0) })
         row.addView(later, LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
         card.addView(row, LinearLayout.LayoutParams(-1, -2))
+        val stop = TextView(this); stop.text = "إيقاف لليوم"; stop.textSize = 13f; stop.gravity = Gravity.CENTER
+        stop.setTextColor(Color.argb(190, 255, 255, 255)); stop.setPadding(0, dp(2), 0, dp(10))
+        stop.setOnClickListener { store.setPausedToday(true); hideOverlay() }
+        card.addView(stop, LinearLayout.LayoutParams(-1, -2))
         root.addView(card, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(16), dp(46), dp(16), dp(46)); gravity = Gravity.CENTER })
         val mn = FrameLayout(this)
         mn.background = GradientDrawable().apply { setColor(Color.parseColor("#38FFFFFF")); shape = GradientDrawable.OVAL; setStroke(dp(1), Color.parseColor("#80FFFFFF")) }
@@ -210,6 +222,12 @@ class WaqfaService : Service() {
         later.setOnClickListener {
             Log.i(this, "later pressed"); if (!testMode) Wird.applyLater(store); hideOverlay()
         }
+        if (store.pageGateSec > 0) {
+            done.isEnabled = false; done.alpha = 0f
+            val g = Runnable { done.isEnabled = true; done.animate().alpha(1f).setDuration(200).start() }
+            gateRun = g
+            h.postDelayed(g, store.pageGateSec * 1000L)
+        }
         val lp = WindowManager.LayoutParams(
             -1, winH(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
@@ -218,6 +236,90 @@ class WaqfaService : Service() {
         if (Build.VERSION.SDK_INT >= 31 && !store.halfScreen) { try { lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.blurBehindRadius = 40 } catch (_: Throwable) {} }
         bigView = root
         try { wm.addView(root, lp); overlay = root; store.overlayUp = true; store.lastErr = ""; Wird.markShown(store); Log.i(this, "window shown, page $page"); h.removeCallbacks(autoClose); h.postDelayed(autoClose, 10 * 60 * 1000L); checkVisible(root) } catch (e: Throwable) { overlay = null; store.lastErr = "overlay: " + e.javaClass.simpleName + " " + (e.message ?: ""); Log.i(this, "window FAILED: " + store.lastErr); alertNote(page); store.accMs = Wird.laterAcc(store) }
+    }
+
+    private val DHIKRS = arrayOf("سبحان الله وبحمده", "سبحان الله", "الحمد لله", "الله أكبر", "لا إله إلا الله", "أستغفر الله", "لا حول ولا قوة إلا بالله")
+
+    /** counter mode: the dhikr counter IS the window that appears when the app time limit is reached */
+    private fun showDhikrOverlay() {
+        if (!Settings.canDrawOverlays(this)) { store.lastErr = "overlay permission missing"; return }
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (store.dhikrCount >= store.dhikrTarget) store.dhikrCount = 0
+        val root = FrameLayout(this)
+        root.setBackgroundColor(if (store.halfScreen) Color.TRANSPARENT else Color.argb(if (Build.VERSION.SDK_INT >= 31) 60 else 150, 0, 0, 0))
+        root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        fun glass(fill1: String, fill2: String, stroke: String, r: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor(fill1), Color.parseColor(fill2))).apply { cornerRadius = dp(r).toFloat(); setStroke(dp(1), Color.parseColor(stroke)) }
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = glass("#D9356B5E", "#D91B3F39", "#99FFFFFF", 34)
+        card.clipToOutline = true
+        card.elevation = dp(12).toFloat()
+        val hd = TextView(this); hd.text = "وقتك خلص · ذكر"; hd.setTextColor(Color.WHITE); hd.textSize = 19f
+        hd.typeface = android.graphics.Typeface.DEFAULT_BOLD; hd.setPadding(dp(22), dp(18), dp(70), dp(2))
+        card.addView(hd, LinearLayout.LayoutParams(-1, -2))
+        val sub = TextView(this); sub.text = "دوس على الدايرة لكل تسبيحة"; sub.setTextColor(Color.argb(210, 255, 255, 255)); sub.textSize = 13f
+        sub.setPadding(dp(22), 0, dp(70), dp(4)); card.addView(sub, LinearLayout.LayoutParams(-1, -2))
+        val dhikr = TextView(this); dhikr.text = store.dhikrText; dhikr.setTextColor(Color.parseColor("#FFF8E7")); dhikr.textSize = 26f
+        dhikr.gravity = Gravity.CENTER; dhikr.setPadding(dp(18), dp(12), dp(18), dp(10)); dhikr.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        card.addView(dhikr, LinearLayout.LayoutParams(-1, -2))
+        val cnt = TextView(this); val of = TextView(this)
+        cnt.setTextColor(Color.WHITE); cnt.textSize = 46f; cnt.typeface = android.graphics.Typeface.DEFAULT_BOLD; cnt.gravity = Gravity.CENTER
+        of.setTextColor(Color.argb(225, 255, 255, 255)); of.textSize = 14f; of.gravity = Gravity.CENTER
+        fun drawCnt() { cnt.text = store.dhikrCount.toString(); of.text = "من " + store.dhikrTarget }
+        val circle = FrameLayout(this)
+        circle.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#8C22B884"), Color.parseColor("#40128A63"))).apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Color.parseColor("#B3FFFFFF")) }
+        val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL; inner.gravity = Gravity.CENTER
+        inner.addView(cnt, LinearLayout.LayoutParams(-1, -2)); inner.addView(of, LinearLayout.LayoutParams(-1, -2))
+        circle.addView(inner, FrameLayout.LayoutParams(-1, -1).apply { gravity = Gravity.CENTER })
+        card.addView(circle, LinearLayout.LayoutParams(dp(210), dp(210)).apply { gravity = Gravity.CENTER; topMargin = dp(6); bottomMargin = dp(8) })
+        val done = Button(this); done.text = "خلّصت الذكر"; done.isAllCaps = false; done.typeface = android.graphics.Typeface.DEFAULT_BOLD; done.textSize = 17f
+        done.setTextColor(Color.WHITE); done.background = glass("#D93CDCAA", "#E60F785F", "#8CFFFFFF", 27)
+        val next = Button(this); next.text = "ذكر تاني"; next.isAllCaps = false; next.textSize = 15f; next.setTextColor(Color.WHITE)
+        next.background = glass("#2EFFFFFF", "#2EFFFFFF", "#73FFFFFF", 27)
+        val later = Button(this); later.text = "لاحقًا"; later.isAllCaps = false; later.typeface = android.graphics.Typeface.DEFAULT_BOLD; later.textSize = 16f
+        later.setTextColor(Color.WHITE); later.background = glass("#2EFFFFFF", "#2EFFFFFF", "#73FFFFFF", 27)
+        val row1 = LinearLayout(this); row1.orientation = LinearLayout.HORIZONTAL; row1.setPadding(dp(16), dp(2), dp(16), dp(4))
+        row1.addView(done, LinearLayout.LayoutParams(-1, dp(52)))
+        val row2 = LinearLayout(this); row2.orientation = LinearLayout.HORIZONTAL; row2.setPadding(dp(16), 0, dp(16), dp(4))
+        row2.addView(next, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
+        row2.addView(later, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
+        card.addView(row1, LinearLayout.LayoutParams(-1, -2)); card.addView(row2, LinearLayout.LayoutParams(-1, -2))
+        val stop = TextView(this); stop.text = "إيقاف لليوم"; stop.textSize = 13f; stop.gravity = Gravity.CENTER
+        stop.setTextColor(Color.argb(190, 255, 255, 255)); stop.setPadding(0, dp(2), 0, dp(10))
+        stop.setOnClickListener { store.setPausedToday(true); hideOverlay() }
+        card.addView(stop, LinearLayout.LayoutParams(-1, -2))
+        fun refreshDone() { done.visibility = if (store.dhikrCount >= store.dhikrTarget) View.VISIBLE else View.INVISIBLE }
+        drawCnt(); refreshDone()
+        circle.setOnClickListener {
+            if (store.dhikrCount < store.dhikrTarget) store.dhikrCount = store.dhikrCount + 1
+            drawCnt(); refreshDone()
+        }
+        next.setOnClickListener {
+            val i = DHIKRS.indexOf(store.dhikrText)
+            store.dhikrText = DHIKRS[(i + 1 + DHIKRS.size) % DHIKRS.size]
+            dhikr.text = store.dhikrText; store.dhikrCount = 0; drawCnt(); refreshDone()
+        }
+        done.setOnClickListener {
+            Log.i(this, "dhikr done pressed"); if (!testMode) Wird.applyDhikr(store); hideOverlay()
+        }
+        later.setOnClickListener {
+            Log.i(this, "later pressed"); if (!testMode) Wird.applyLater(store); hideOverlay()
+        }
+        root.addView(card, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(16), dp(46), dp(16), dp(46)); gravity = Gravity.CENTER })
+        val mn = FrameLayout(this)
+        mn.background = GradientDrawable().apply { setColor(Color.parseColor("#38FFFFFF")); shape = GradientDrawable.OVAL; setStroke(dp(1), Color.parseColor("#80FFFFFF")) }
+        for (k in 0..1) mn.addView(View(this).apply { background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(2).toFloat() } }, FrameLayout.LayoutParams(dp(4), dp(14)).apply { gravity = Gravity.CENTER; leftMargin = if (k == 0) -dp(5) else dp(5) })
+        mn.elevation = dp(24).toFloat()
+        root.addView(mn, FrameLayout.LayoutParams(dp(38), dp(38)).apply { gravity = Gravity.TOP or Gravity.LEFT; setMargins(dp(38), dp(66), dp(22), 0) })
+        mn.setOnClickListener { minimize(store.page) }
+        val lp = WindowManager.LayoutParams(
+            -1, winH(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP
+        if (Build.VERSION.SDK_INT >= 31 && !store.halfScreen) { try { lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.blurBehindRadius = 40 } catch (_: Throwable) {} }
+        bigView = root
+        try { wm.addView(root, lp); overlay = root; store.overlayUp = true; store.lastErr = ""; Wird.markShown(store); Log.i(this, "dhikr window shown, target " + store.dhikrTarget); h.removeCallbacks(autoClose); h.postDelayed(autoClose, 10 * 60 * 1000L); checkVisible(root) } catch (e: Throwable) { overlay = null; store.lastErr = "dhikr overlay: " + e.javaClass.simpleName + " " + (e.message ?: ""); Log.i(this, "dhikr window FAILED: " + store.lastErr); store.accMs = Wird.laterAcc(store) }
     }
 
     private fun alertNote(page: Int) {
@@ -323,6 +425,7 @@ class WaqfaService : Service() {
 
     private fun hideOverlay() {
         h.removeCallbacks(autoClose)
+        gateRun?.let { h.removeCallbacks(it) }; gateRun = null
         removeTarget()
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         bubble?.let { try { wm.removeView(it) } catch (_: Exception) {} }; bubble = null

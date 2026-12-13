@@ -40,6 +40,14 @@ object Wird {
         st.accMs = 0L; if (st.periodic) st.periodReset()
     }
 
+    /** counter mode: counts for the streak like a read wird, without moving the Quran page */
+    fun applyDhikr(st: Store) {
+        st.recordDone(st.accMs)
+        st.dhikrDone = st.dhikrDone + 1
+        st.dhikrCount = 0
+        st.accMs = 0L; if (st.periodic) st.periodReset()
+    }
+
     fun applyLater(st: Store) { st.laterCount = st.laterCount + 1; st.accMs = laterAcc(st); if (st.periodic) st.periodReset(st.snoozeMin * 60000L) }
 
     /** reason text when a popup should wait, or null */

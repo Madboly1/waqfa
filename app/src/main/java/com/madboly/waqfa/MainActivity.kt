@@ -101,6 +101,7 @@ class MainActivity : Activity() {
             try { Background.scheduleAll(this) } catch (e: Throwable) { store.lastErr = "sched: " + e.javaClass.simpleName }
             try { handleIntent(intent) } catch (e: Throwable) { store.lastErr = "intent: " + e.javaClass.simpleName }
             if (intent?.getBooleanExtra("reader", false) == true) showReader() else if (!store.onboarded) showOnboarding() else showHome()
+            if (store.enabled && store.usageOn && Build.VERSION.SDK_INT >= 29 && !Background.usageGranted(this)) h.postDelayed({ try { usageGuide() } catch (_: Throwable) {} }, 900)
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         } catch (e: Throwable) { showError("خطأ عند الفتح", trace(e)) }
@@ -212,10 +213,7 @@ class MainActivity : Activity() {
             val pw = label("⚠ إذن «الوصول لبيانات الاستخدام» غير مفعّل، والعدّ حاليًا تقديري. اضغط هنا لتفعيله.", 13f, true)
             pw.setTextColor(Color.parseColor("#B3261E")); pw.setPadding(dp(14), dp(12), dp(14), dp(12))
             pw.background = GradientDrawable().apply { setColor(Color.parseColor("#FBE4E2")); cornerRadius = dp(12).toFloat() }
-            pw.setOnClickListener {
-                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) }
-                catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
-            }
+            pw.setOnClickListener { usageGuide() }
             col.addView(pw, lp(10))
         }
         val cb = Library.current(store)
@@ -343,6 +341,47 @@ class MainActivity : Activity() {
         if (tab == "home") {
         section(col, "الورد", true) { s ->
             val wgrp = mutableListOf<Triple<TextView, View, String>>()
+            section(s, "اللي يظهر لما وقت التطبيقات يخلص", true, wgrp) { s2 ->
+            fun askDhikr(done: () -> Unit) {
+                val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.setPadding(dp(16), dp(8), dp(16), dp(8))
+                val et = EditText(this); et.setText(store.dhikrText); box.addView(et)
+                val pr = LinearLayout(this); pr.orientation = LinearLayout.HORIZONTAL
+                for (d in arrayOf("سبحان الله وبحمده", "سبحان الله", "الحمد لله", "الله أكبر")) pr.addView(btn(d, false) { et.setText(d) }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+                box.addView(pr, lp(6))
+                android.app.AlertDialog.Builder(this).setTitle("الذكر").setView(box)
+                    .setPositiveButton("حفظ") { _, _ -> store.dhikrText = et.text.toString(); done(); toast("تم الحفظ: " + store.dhikrText) }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+            fun askCount(done: () -> Unit) {
+                val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.setPadding(dp(16), dp(8), dp(16), dp(8))
+                val et = numField("مثلًا ٣٣", store.dhikrTarget.toString()); box.addView(et)
+                val pr = LinearLayout(this); pr.orientation = LinearLayout.HORIZONTAL
+                for (n in listOf(10, 33, 50, 100)) pr.addView(btn(n.toString(), false) { et.setText(n.toString()) }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+                box.addView(pr, lp(6))
+                box.addView(label("اكتب أي عدد تختاره، ويتحفظ ويبقى هو هدف العدّاد.", 12f).apply { setTextColor(Color.GRAY) }, lp(4))
+                android.app.AlertDialog.Builder(this).setTitle("عدد التسبيحات").setView(box)
+                    .setPositiveButton("حفظ") { _, _ ->
+                        val v = num(et.text.toString())
+                        if (v != null && v in 1..1000) { store.dhikrTarget = v; done(); toast("تم الحفظ: $v") } else toast("اكتب عددًا من ١ إلى ١٠٠٠")
+                    }.setNegativeButton("إلغاء", null).show()
+            }
+            val mr = LinearLayout(this); mr.orientation = LinearLayout.HORIZONTAL
+            fun drawAM() { mr.removeAllViews(); for ((tt, m) in listOf("عدّاد ذكر" to "dhikr", "صفحة قرآن" to "page")) mr.addView(btn(tt, store.afterMode == m) { store.afterMode = m; drawAM(); toast("تم الحفظ") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+            s2.addView(mr, lp(4)); drawAM()
+            val dTx = label("", 14f); fun drawD() { dTx.text = "الذكر: " + store.dhikrText; dTx.setTextColor(green) }
+            s2.addView(dTx, lp(12)); drawD()
+            s2.addView(btn("غيّر الذكر", false) { askDhikr { drawD() } }, lp(6))
+            val dNu = label("", 14f); fun drawN() { dNu.text = "عدد التسبيحات: " + store.dhikrTarget; dNu.setTextColor(green) }
+            s2.addView(dNu, lp(10)); drawN()
+            s2.addView(btn("غيّر العدد", false) { askCount { drawN() } }, lp(6))
+            s2.addView(label("في وضع الصفحة: زر «قرأت وردي» يظهر بعد", 13f).apply { setTextColor(Color.GRAY) }, lp(14))
+            val gR = LinearLayout(this); gR.orientation = LinearLayout.HORIZONTAL
+            fun drawG() { gR.removeAllViews(); for (g in listOf(10, 15, 20)) gR.addView(btn("$g ثانية", store.pageGateSec == g) { store.pageGateSec = g; drawG(); toast("تم الحفظ: $g ثانية") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+            s2.addView(gR, lp(4)); drawG()
+            s2.addView(label("العدّاد هو الافتراضي، والعدد والذكر من هنا وبيتحفظوا.", 12f).apply { setTextColor(Color.GRAY) }, lp(8))
+            }
+
+
             section(s, "المدة", true, wgrp) { s2 ->
             presetRow = LinearLayout(this); presetRow!!.orientation = LinearLayout.HORIZONTAL
             s2.addView(label("المدة", 15f, true)); s2.addView(presetRow, lp(4))
@@ -770,6 +809,35 @@ class MainActivity : Activity() {
             } catch (e: Exception) { msg = "تعذر التحقق من التحديث" }
             runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
         }.start()
+    }
+
+    private var usageDialog: android.app.AlertDialog? = null
+
+    private fun openUsageAccess() {
+        try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) }
+        catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {} }
+    }
+
+    /** the four-step screen for a missing (or restricted) usage-access permission */
+    internal fun usageGuide() {
+        if (isFinishing) return
+        val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.setPadding(dp(18), dp(10), dp(18), dp(6))
+        box.addView(label("وَقفَة بتقرا وقت الشاشة من أندرويد نفسه، ومحتاجة الإذن ده.", 14f), lp(2))
+        box.addView(label("لو الزر ظهر رمادي ومكتوب «يتحكم فيه إعداد محظور» (زي الإنفينكس):", 13f).apply { setTextColor(Color.GRAY) }, lp(10))
+        for (t in listOf("١) الإعدادات ← التطبيقات ← وَقفَة.", "٢) اضغط النقط التلاتة ⋮ فوق على اليمين. لو مش ظاهرة: افتح وَقفَة وارجع تاني.", "٣) اختار «السماح بالإعدادات المقيّدة» وأكّد بالبصمة أو الرقم السري.", "٤) ارجع لـ«الوصول لبيانات الاستخدام» وشغّل المفتاح.")) box.addView(label(t, 13f), lp(6))
+        box.addView(label("الإذن ده بيخلي وَقفَة تعرف وقت الشاشة الحقيقي بس، ومش بتشوف محتوى تطبيقاتك ولا رسائلك.", 12f).apply { setTextColor(Color.GRAY) }, lp(12))
+        box.addView(btn("افتح صفحة وَقفَة في الإعدادات", true) {
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Throwable) { toast("افتح الإعدادات ← التطبيقات ← وَقفَة") }
+        }, lp(6))
+        box.addView(btn("فتح «الوصول لبيانات الاستخدام»", false) { openUsageAccess() }, lp(6))
+        box.addView(btn("تحقّق من الإذن", false) {
+            if (Background.usageGranted(this)) { toast("الإذن مفعّل ✓"); try { usageDialog?.dismiss() } catch (_: Throwable) {} }
+            else toast("الإذن لسه مش مفعّل")
+        }, lp(6))
+        val sv = ScrollView(this); sv.addView(box)
+        val d = android.app.AlertDialog.Builder(this).setTitle("محتاج إذن «بيانات الاستخدام»").setView(sv).setNegativeButton("لاحقًا", null).create()
+        usageDialog = d
+        try { d.show() } catch (_: Throwable) {}
     }
 
     private fun permRow(text: String, action: () -> Unit) { perms?.addView(btn(text, false, action), lp(6)) }
