@@ -9,8 +9,8 @@ android {
         applicationId = "com.madboly.waqfa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 39
-        versionName = "0.3.24-test"
+        versionCode = 40
+        versionName = "0.3.25-test"
     }
     signingConfigs {
         create("release") {
