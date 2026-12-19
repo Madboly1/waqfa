@@ -42,6 +42,9 @@ class Store(ctx: Context) {
     /** true while a pinned page or surah is repeating instead of the whole Quran */
     fun pinActive(): Boolean = pinFrom in 1..604 && pinTo >= pinFrom && (pinUntil == 0L || System.currentTimeMillis() < pinUntil)
     var halfScreen: Boolean get() = b("half_screen", true); set(v) = pb("half_screen", v)
+    /** the size he dragged the floating window to, in dp (0 = never dragged, use the default) */
+    var overlayW: Int get() = i("overlay_w", 0); set(v) = pi("overlay_w", v)
+    var overlayH: Int get() = i("overlay_h", 0); set(v) = pi("overlay_h", v)
     var ayatRead: Int get() = i("ayat_read", 0); set(v) = pi("ayat_read", v)
     var pagesRead: Int get() = i("pages_read", 0); set(v) = pi("pages_read", v)
     var khatmas: Int get() = i("khatmas", 0); set(v) = pi("khatmas", v)
